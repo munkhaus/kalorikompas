@@ -110,7 +110,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
           _isAnalyzing = false;
         });
       }
-    } on PlatformException {
+    } on Object {
       if (mounted) {
         setState(() => _isAnalyzing = false);
       }

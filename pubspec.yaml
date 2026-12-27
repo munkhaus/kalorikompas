@@ -1,7 +1,7 @@
 name: kalorikompas
 description: KaloriKompas — Privacy-first Flutter calorie counter with on-device Apple MobileCLIP-S0 vision-language AI food recognition, guided clarifying Q&A, goal onboarding, calendar & statistics.
 publish_to: 'none'
-version: 1.2.0+3
+version: 1.2.1+4
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

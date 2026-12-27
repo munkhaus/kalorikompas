@@ -52,6 +52,7 @@ class MobileClipFoodClassifier {
         options: OrtSessionOptions(
           intraOpNumThreads: 2,
           providers: const [OrtProvider.CPU],
+          sessionConfigs: const {'mlas.disable_kleidiai': '1'},
         ),
       );
       return true;
