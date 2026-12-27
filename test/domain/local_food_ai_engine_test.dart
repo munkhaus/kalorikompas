@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:kalorikompas/core/domain/analytics_engine.dart';
 import 'package:kalorikompas/core/domain/local_food_ai_engine.dart';
 import 'package:kalorikompas/core/domain/local_food_library.dart';
+import 'package:kalorikompas/core/domain/neural_food_fusion_engine.dart';
 import 'package:kalorikompas/core/domain/nutrition_models.dart';
 import 'package:kit_core_domain/kit_core_domain.dart';
 import 'package:test/test.dart';
@@ -81,6 +82,75 @@ void main() {
       final nextScan = engine.analyzeEmbedding(queryEmbedding: customEmb);
       expect(nextScan.selectedFood.id, equals('havregryn_groed'));
       expect(nextScan.matchedFromPersonalMemory, isTrue);
+    });
+
+    test('NeuralFoodFusionEngine identifies real mandarin as citrus (never salmon) and asks citrus size Q', () {
+      final engine = LocalFoodAiEngine();
+      final est = NeuralFoodFusionEngine.fuse(
+        engine: engine,
+        efficientNetPredictions: const [
+          NeuralLabelPrediction(
+            label: 'orange',
+            probability: 0.832,
+            source: NeuralModelSource.efficientNetLite2,
+          ),
+          NeuralLabelPrediction(
+            label: 'lemon',
+            probability: 0.055,
+            source: NeuralModelSource.efficientNetLite2,
+          ),
+        ],
+        aiyFoodPredictions: const [
+          NeuralLabelPrediction(
+            label: 'Calas',
+            probability: 0.137,
+            source: NeuralModelSource.aiyFoodV1,
+          ),
+        ],
+        visualEmbedding: LocalFoodLibrary.findById('mandarin')!.visualPrototype,
+        qualityReport: const ImageQualityReport(
+          averageBrightness: 0.65,
+          contrastScore: 0.5,
+          edgeDensity: 0.4,
+          issue: PhotoQualityIssue.none,
+        ),
+      );
+      expect(est.selectedFood.id, equals('mandarin'));
+      expect(est.selectedFood.id, isNot(equals('laks_ovn')));
+      expect(est.candidates.map((c) => c.food.id), contains('appelsin'));
+      expect(est.questions.any((q) => q.id == 'citrus_size'), isTrue);
+      expect(est.isLikelyNotFood, isFalse);
+      expect(est.usedNeuralTflite, isTrue);
+    });
+
+    test('NeuralFoodFusionEngine rejects non-food objects honestly', () {
+      final engine = LocalFoodAiEngine();
+      final est = NeuralFoodFusionEngine.fuse(
+        engine: engine,
+        efficientNetPredictions: const [
+          NeuralLabelPrediction(
+            label: 'computer keyboard',
+            probability: 0.84,
+            source: NeuralModelSource.efficientNetLite2,
+          ),
+        ],
+        aiyFoodPredictions: const [
+          NeuralLabelPrediction(
+            label: 'Waffle',
+            probability: 0.11,
+            source: NeuralModelSource.aiyFoodV1,
+          ),
+        ],
+        visualEmbedding: List<double>.filled(16, 0.1),
+        qualityReport: const ImageQualityReport(
+          averageBrightness: 0.5,
+          contrastScore: 0.5,
+          edgeDensity: 0.5,
+          issue: PhotoQualityIssue.none,
+        ),
+      );
+      expect(est.isLikelyNotFood, isTrue);
+      expect(est.confidenceTier, equals(ConfidenceTier.low));
     });
   });
 

@@ -42,6 +42,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
   late ScannerMode _mode;
   late MealSlot _selectedSlot;
   FoodScanEstimate? _activeEstimate;
+  Uint8List? _capturedPhotoBytes;
   bool _rememberLocally = true;
   bool _isAnalyzing = false;
 
@@ -101,9 +102,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       }
       final bytes = await picked.readAsBytes();
       final estimate =
-          ref.read(localFoodAiServiceProvider).analyzeImageBytes(bytes);
+          await ref.read(localFoodAiServiceProvider).analyzeImageBytes(bytes);
       if (mounted) {
         setState(() {
+          _capturedPhotoBytes = bytes;
           _activeEstimate = estimate;
           _isAnalyzing = false;
         });
@@ -120,6 +122,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
     final estimate =
         ref.read(localFoodAiServiceProvider).analyzeSamplePlate(preset);
     setState(() {
+      _capturedPhotoBytes = null;
       _activeEstimate = estimate;
       _mode = ScannerMode.ai;
     });
@@ -413,6 +416,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
           runSpacing: 8,
           children: [
             _SampleChip(
+              id: 'sample_plate_mandarin',
+              label: l10n.sampleMandarin,
+              onTap: () => _runSamplePlate(SamplePlatePreset.mandarin),
+            ),
+            _SampleChip(
               id: 'sample_plate_salad',
               label: l10n.sampleSalad,
               onTap: () => _runSamplePlate(SamplePlatePreset.greenSalad),
@@ -442,6 +450,15 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
 
         if (est != null) ...[
           const SizedBox(height: 20),
+
+          // Non-food guard banner
+          if (est.isLikelyNotFood) ...[
+            AppDisclaimerBanner(
+              icon: Icons.no_food_outlined,
+              message: l10n.photoCoachNotFood,
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // Photo quality coaching banner when lighting/focus is poor
           if (est.qualityReport.hasWarning) ...[
@@ -477,6 +494,18 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
               child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_capturedPhotoBytes != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.memory(
+                      _capturedPhotoBytes!,
+                      height: 160,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
@@ -514,6 +543,16 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: scheme.primary,
+                    ),
+                  ),
+                ],
+                if (est.rawNeuralSummary.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '${l10n.neuralDetectedPrefix}: ${est.rawNeuralSummary}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tokens.inkSecondary,
                     ),
                   ),
                 ],

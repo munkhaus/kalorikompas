@@ -251,6 +251,9 @@ class AppLocalizationsDa extends AppLocalizations {
       'Test genkendelse, usikkerhedsspørgsmål og billed-coaching offline.';
 
   @override
+  String get sampleMandarin => 'Mandarin / appelsin';
+
+  @override
   String get sampleSalad => 'Grøn salat m. feta';
 
   @override
@@ -276,6 +279,13 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get memoryMatchBadge => 'Genkendt fra din måltidshukommelse';
+
+  @override
+  String get neuralDetectedPrefix => 'Lokal TFLite AI så';
+
+  @override
+  String get photoCoachNotFood =>
+      'Det ligner ikke mad på billedet. Prøv et nærbillede af selve maden, eller søg direkte i fødevarebiblioteket.';
 
   @override
   String get photoCoachTooDark =>

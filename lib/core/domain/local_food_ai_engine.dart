@@ -122,6 +122,9 @@ class FoodScanEstimate {
     required this.uncertaintyPercent,
     required this.queryEmbedding,
     required this.matchedFromPersonalMemory,
+    this.rawNeuralSummary = '',
+    this.usedNeuralTflite = false,
+    this.isLikelyNotFood = false,
   });
 
   final FoodItem selectedFood;
@@ -137,10 +140,14 @@ class FoodScanEstimate {
   final int uncertaintyPercent;
   final List<double> queryEmbedding;
   final bool matchedFromPersonalMemory;
+  final String rawNeuralSummary;
+  final bool usedNeuralTflite;
+  final bool isLikelyNotFood;
 
   bool get needsGuidance =>
       confidenceTier != ConfidenceTier.high ||
       qualityReport.hasWarning ||
+      isLikelyNotFood ||
       questions.isNotEmpty;
 
   int get estimatedKcal => estimatedMacros.kcal.round();
@@ -578,6 +585,9 @@ class LocalFoodAiEngine {
       uncertaintyPercent: baseUncertainty,
       queryEmbedding: current.queryEmbedding,
       matchedFromPersonalMemory: current.matchedFromPersonalMemory,
+      rawNeuralSummary: current.rawNeuralSummary,
+      usedNeuralTflite: current.usedNeuralTflite,
+      isLikelyNotFood: false,
     );
   }
 
@@ -643,6 +653,9 @@ class LocalFoodAiEngine {
       uncertaintyPercent: narrowed,
       queryEmbedding: current.queryEmbedding,
       matchedFromPersonalMemory: current.matchedFromPersonalMemory,
+      rawNeuralSummary: current.rawNeuralSummary,
+      usedNeuralTflite: current.usedNeuralTflite,
+      isLikelyNotFood: current.isLikelyNotFood,
     );
   }
 

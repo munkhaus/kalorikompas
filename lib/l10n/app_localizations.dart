@@ -554,6 +554,12 @@ abstract class AppLocalizations {
   /// **'Test genkendelse, usikkerhedsspørgsmål og billed-coaching offline.'**
   String get scanDemoSubtitle;
 
+  /// No description provided for @sampleMandarin.
+  ///
+  /// In da, this message translates to:
+  /// **'Mandarin / appelsin'**
+  String get sampleMandarin;
+
   /// No description provided for @sampleSalad.
   ///
   /// In da, this message translates to:
@@ -607,6 +613,18 @@ abstract class AppLocalizations {
   /// In da, this message translates to:
   /// **'Genkendt fra din måltidshukommelse'**
   String get memoryMatchBadge;
+
+  /// No description provided for @neuralDetectedPrefix.
+  ///
+  /// In da, this message translates to:
+  /// **'Lokal TFLite AI så'**
+  String get neuralDetectedPrefix;
+
+  /// No description provided for @photoCoachNotFood.
+  ///
+  /// In da, this message translates to:
+  /// **'Det ligner ikke mad på billedet. Prøv et nærbillede af selve maden, eller søg direkte i fødevarebiblioteket.'**
+  String get photoCoachNotFood;
 
   /// No description provided for @photoCoachTooDark.
   ///

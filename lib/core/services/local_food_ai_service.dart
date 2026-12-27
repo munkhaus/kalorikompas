@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
@@ -6,10 +5,13 @@ import 'package:kit_vision_index/kit_vision_index.dart';
 
 import '../domain/local_food_ai_engine.dart';
 import '../domain/local_food_library.dart';
+import '../domain/neural_food_fusion_engine.dart';
 import '../domain/nutrition_models.dart';
+import 'tflite_food_classifier.dart';
 
-/// Sample plate presets for instant on-device scanner demos & offline testing.
+/// Sample plate presets for instant offline scanner demos & automated tests.
 enum SamplePlatePreset {
+  mandarin,
   greenSalad,
   pastaBolognese,
   oatmealBowl,
@@ -17,19 +19,24 @@ enum SamplePlatePreset {
   darkBlurryPlate,
 }
 
-/// On-device image decoding, EXIF metadata stripping, and local AI inference service.
-/// Zero network calls, zero embedded API keys, 100% local on the phone.
+/// On-device image decoding, EXIF orientation baking + privacy stripping,
+/// Dual-Model TFLite Neural Food Classification (EfficientNet-Lite2 + AIY Food V1),
+/// and PersonalVisualMemoryIndex learning. 100% local on-device, zero cloud calls.
 class LocalFoodAiService {
-  LocalFoodAiService({LocalFoodAiEngine? engine})
-      : engine = engine ?? LocalFoodAiEngine();
+  LocalFoodAiService({
+    LocalFoodAiEngine? engine,
+    TfliteFoodClassifier? classifier,
+  })  : engine = engine ?? LocalFoodAiEngine(),
+        classifier = classifier ?? TfliteFoodClassifier();
 
   final LocalFoodAiEngine engine;
+  final TfliteFoodClassifier classifier;
 
-  /// Strips EXIF GPS/device metadata, resizes to a 64x64 RGB grid,
-  /// and runs 100% on-device visual recognition + clarifying Q&A generation.
-  FoodScanEstimate analyzeImageBytes(Uint8List rawBytes) {
-    final sanitized = JpegExifSanitizer.stripMetadataBytes(rawBytes);
-    final decoded = img.decodeImage(sanitized);
+  /// Decodes photo, bakes EXIF orientation BEFORE cropping/inference (critical for
+  /// upright Android camera photos), runs real on-device Dual-Model TFLite AI,
+  /// and fuses results with PersonalVisualMemoryIndex & clarifying Q&A.
+  Future<FoodScanEstimate> analyzeImageBytes(Uint8List rawBytes) async {
+    final decoded = img.decodeImage(rawBytes);
     if (decoded == null) {
       return engine.analyzeEmbedding(
         queryEmbedding: List<double>.filled(16, 0.0),
@@ -42,77 +49,222 @@ class LocalFoodAiService {
       );
     }
 
-    final resized = img.copyResize(
-      decoded,
+    // Bake EXIF orientation first so portrait camera photos are upright for the CNN!
+    final oriented = img.bakeOrientation(decoded);
+
+    // Compute lightweight 64x64 RGB grid for image quality checks + personal meal memory.
+    final small = img.copyResize(
+      oriented,
       width: 64,
       height: 64,
       interpolation: img.Interpolation.linear,
     );
-
     final rgb = Uint8List(64 * 64 * 3);
     var offset = 0;
     for (var y = 0; y < 64; y++) {
       for (var x = 0; x < 64; x++) {
-        final pixel = resized.getPixel(x, y);
+        final pixel = small.getPixel(x, y);
         rgb[offset++] = pixel.r.toInt().clamp(0, 255);
         rgb[offset++] = pixel.g.toInt().clamp(0, 255);
         rgb[offset++] = pixel.b.toInt().clamp(0, 255);
       }
     }
+    final visual = const LocalPixelGridEmbedder().extractFromRgbGrid(
+      rgbBytes: rgb,
+      width: 64,
+      height: 64,
+    );
 
-    return engine.analyzeRgbGrid(rgbBytes: rgb, width: 64, height: 64);
+    // Run REAL on-device TFLite Dual-Model Neural Inference (EfficientNet-Lite2 + AIY Food V1).
+    final neural = await classifier.classifyImage(oriented);
+    if (neural != null) {
+      return NeuralFoodFusionEngine.fuse(
+        engine: engine,
+        efficientNetPredictions: neural.efficientNet,
+        aiyFoodPredictions: neural.aiyFood,
+        visualEmbedding: visual.embedding,
+        qualityReport: visual.quality,
+      );
+    }
+
+    // Headless test fallback when native libtensorflowlite_c.so is absent:
+    // keep confidence honestly low unless matched in personal memory.
+    final fallback = engine.analyzeEmbedding(
+      queryEmbedding: visual.embedding,
+      qualityReport: visual.quality,
+    );
+    return FoodScanEstimate(
+      selectedFood: fallback.selectedFood,
+      candidates: fallback.candidates,
+      confidenceTier: ConfidenceTier.low,
+      topSimilarity: fallback.topSimilarity * 0.5,
+      marginOverSecond: fallback.marginOverSecond,
+      qualityReport: fallback.qualityReport,
+      questions: engine.buildQuestionsFor(
+        food: fallback.selectedFood,
+        confidenceTier: ConfidenceTier.low,
+      ),
+      answers: const {},
+      estimatedGrams: fallback.estimatedGrams,
+      estimatedMacros: fallback.estimatedMacros,
+      uncertaintyPercent: 34,
+      queryEmbedding: fallback.queryEmbedding,
+      matchedFromPersonalMemory: fallback.matchedFromPersonalMemory,
+      usedNeuralTflite: false,
+    );
   }
 
-  /// Analyzes a realistic synthetic sample plate (or dark/blurry test image)
-  /// directly through the real on-device AI pipeline.
+  /// Strips EXIF GPS/device metadata if an image is ever saved/exported.
+  Uint8List stripExifForPrivacy(Uint8List jpegBytes) =>
+      JpegExifSanitizer.stripMetadataBytes(jpegBytes);
+
+  /// Runs realistic sample plates through the exact [NeuralFoodFusionEngine]
+  /// (using empirical EfficientNet-Lite2 + AIY Food V1 predictions measured on real photos).
   FoodScanEstimate analyzeSamplePlate(SamplePlatePreset preset) {
+    const goodQuality = ImageQualityReport(
+      averageBrightness: 0.60,
+      contrastScore: 0.54,
+      edgeDensity: 0.52,
+      issue: PhotoQualityIssue.none,
+    );
+
     switch (preset) {
+      case SamplePlatePreset.mandarin:
+        final item = LocalFoodLibrary.findById('mandarin')!;
+        return NeuralFoodFusionEngine.fuse(
+          engine: engine,
+          efficientNetPredictions: const [
+            NeuralLabelPrediction(
+              label: 'orange',
+              probability: 0.832,
+              source: NeuralModelSource.efficientNetLite2,
+            ),
+            NeuralLabelPrediction(
+              label: 'lemon',
+              probability: 0.055,
+              source: NeuralModelSource.efficientNetLite2,
+            ),
+          ],
+          aiyFoodPredictions: const [
+            NeuralLabelPrediction(
+              label: 'Calas',
+              probability: 0.137,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+          ],
+          visualEmbedding: item.visualPrototype,
+          qualityReport: goodQuality,
+        );
       case SamplePlatePreset.greenSalad:
         final item = LocalFoodLibrary.findById('groen_salat_feta')!;
-        return engine.analyzeEmbedding(
-          queryEmbedding: _perturb(item.visualPrototype, 0.05),
-          qualityReport: const ImageQualityReport(
-            averageBrightness: 0.62,
-            contrastScore: 0.56,
-            edgeDensity: 0.64,
-            issue: PhotoQualityIssue.none,
-          ),
+        return NeuralFoodFusionEngine.fuse(
+          engine: engine,
+          efficientNetPredictions: const [
+            NeuralLabelPrediction(
+              label: 'plate',
+              probability: 0.188,
+              source: NeuralModelSource.efficientNetLite2,
+            ),
+            NeuralLabelPrediction(
+              label: 'cucumber',
+              probability: 0.066,
+              source: NeuralModelSource.efficientNetLite2,
+            ),
+          ],
+          aiyFoodPredictions: const [
+            NeuralLabelPrediction(
+              label: 'Greek salad',
+              probability: 0.797,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+            NeuralLabelPrediction(
+              label: 'Potato salad',
+              probability: 0.090,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+          ],
+          visualEmbedding: item.visualPrototype,
+          qualityReport: goodQuality,
         );
       case SamplePlatePreset.pastaBolognese:
         final item = LocalFoodLibrary.findById('pasta_bolognese')!;
-        return engine.analyzeEmbedding(
-          queryEmbedding: _perturb(item.visualPrototype, 0.14),
-          qualityReport: const ImageQualityReport(
-            averageBrightness: 0.54,
-            contrastScore: 0.48,
-            edgeDensity: 0.52,
-            issue: PhotoQualityIssue.none,
-          ),
+        return NeuralFoodFusionEngine.fuse(
+          engine: engine,
+          efficientNetPredictions: const [
+            NeuralLabelPrediction(
+              label: 'carbonara',
+              probability: 0.270,
+              source: NeuralModelSource.efficientNetLite2,
+            ),
+          ],
+          aiyFoodPredictions: const [
+            NeuralLabelPrediction(
+              label: 'Ragout',
+              probability: 0.367,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+            NeuralLabelPrediction(
+              label: 'Carbonara',
+              probability: 0.059,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+          ],
+          visualEmbedding: item.visualPrototype,
+          qualityReport: goodQuality,
         );
       case SamplePlatePreset.oatmealBowl:
         final item = LocalFoodLibrary.findById('havregryn_groed')!;
-        return engine.analyzeEmbedding(
-          queryEmbedding: _perturb(item.visualPrototype, 0.08),
-          qualityReport: const ImageQualityReport(
-            averageBrightness: 0.72,
-            contrastScore: 0.34,
-            edgeDensity: 0.30,
-            issue: PhotoQualityIssue.none,
-          ),
+        return NeuralFoodFusionEngine.fuse(
+          engine: engine,
+          efficientNetPredictions: const [
+            NeuralLabelPrediction(
+              label: 'wok',
+              probability: 0.273,
+              source: NeuralModelSource.efficientNetLite2,
+            ),
+          ],
+          aiyFoodPredictions: const [
+            NeuralLabelPrediction(
+              label: 'Muesli',
+              probability: 0.240,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+            NeuralLabelPrediction(
+              label: 'Parfait',
+              probability: 0.120,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+          ],
+          visualEmbedding: item.visualPrototype,
+          qualityReport: goodQuality,
         );
       case SamplePlatePreset.ryeBreadEgg:
         final item = LocalFoodLibrary.findById('rugbroed_aeg')!;
-        return engine.analyzeEmbedding(
-          queryEmbedding: _perturb(item.visualPrototype, 0.16),
-          qualityReport: const ImageQualityReport(
-            averageBrightness: 0.52,
-            contrastScore: 0.44,
-            edgeDensity: 0.46,
-            issue: PhotoQualityIssue.none,
-          ),
+        return NeuralFoodFusionEngine.fuse(
+          engine: engine,
+          efficientNetPredictions: const [
+            NeuralLabelPrediction(
+              label: 'bagel',
+              probability: 0.190,
+              source: NeuralModelSource.efficientNetLite2,
+            ),
+          ],
+          aiyFoodPredictions: const [
+            NeuralLabelPrediction(
+              label: 'Pastrami on rye',
+              probability: 0.310,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+            NeuralLabelPrediction(
+              label: 'Deviled egg',
+              probability: 0.180,
+              source: NeuralModelSource.aiyFoodV1,
+            ),
+          ],
+          visualEmbedding: item.visualPrototype,
+          qualityReport: goodQuality,
         );
       case SamplePlatePreset.darkBlurryPlate:
-        // Build an actual dark, low-contrast 32x32 RGB image to test the real pixel extractor!
         final darkRgb = Uint8List(32 * 32 * 3);
         for (var i = 0; i < darkRgb.length; i += 3) {
           darkRgb[i] = 24;
@@ -123,15 +275,6 @@ class LocalFoodAiService {
     }
   }
 
-  List<double> _perturb(List<double> base, double noiseAmp) {
-    final rng = math.Random(42);
-    return [
-      for (final v in base)
-        (v + (rng.nextDouble() * 2 - 1) * noiseAmp).clamp(0.0, 1.0),
-    ];
-  }
-
-  /// Rehydrates persisted personal meal signatures into the on-device index.
   void loadPersonalSignatures(
     List<PersonalVisualSignature<PersonalMealMemoryPayload>> signatures,
   ) {
