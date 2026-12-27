@@ -86,7 +86,7 @@ void main() {
     });
   });
 
-  group('ClipFoodIndex (MobileCLIP2-S0 KKCL v3 dual-layer trained hybrid index)', () {
+  group('ClipFoodIndex (MobileCLIP2-S0 KKCL v4 WiSE-FT + K=3 sub-centers + Non-Food Gate)', () {
     late ClipFoodIndex clipIndex;
 
     List<double> rawFoodRow(String id) {
@@ -118,11 +118,13 @@ void main() {
       clipIndex = ClipFoodIndex.parse(bytes);
     });
 
-    test('compiled KKCL v3 binary index has 128 visual foods + 7 non-food anchors x 512D + 1381 DTU Frida foods', () {
-      expect(clipIndex.version, equals(3));
+    test('compiled KKCL v4 binary index has 128 visual foods x 3 sub-centers + gate + 1381 DTU Frida foods', () {
+      expect(clipIndex.version, equals(4));
       expect(clipIndex.foodCount, equals(128));
+      expect(clipIndex.subCenters, equals(3));
       expect(clipIndex.notFoodCount, equals(7));
       expect(clipIndex.dim, equals(512));
+      expect(clipIndex.foodGateWeights.length, equals(512));
       expect(LocalFoodLibrary.fridaCount, greaterThanOrEqualTo(1380));
       expect(LocalFoodLibrary.totalCatalogCount, greaterThanOrEqualTo(1500));
 

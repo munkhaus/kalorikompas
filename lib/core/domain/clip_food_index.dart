@@ -8,30 +8,39 @@ import 'local_food_ai_engine.dart';
 import 'local_food_library.dart';
 import 'nutrition_models.dart';
 
-/// Pure-Dart MobileCLIP2-S0 Dual-Layer Hybrid Visual+Text food index parser &
-/// multi-crop / multi-region classifier (KKCL v3).
+/// Pure-Dart MobileCLIP2-S0 KKCL v4 classifier:
+/// - WiSE-FT Sample-Count-Aware Cosine Linear Head (`classifierWeights`, `classifierBiases`)
+/// - `K = 3` Spherical K-Means Visual Sub-Centers per class (`visualSubCenters`)
+/// - Calibrated 512-D Real-Photo Food-vs-NonFood Logistic Gate + 7 Text Non-Food Anchors
 ///
-/// Binary layout (`assets/models/food_clip_index.bin`, version 3):
+/// Binary layout (`assets/models/food_clip_index.bin`, version 4):
 /// - Bytes 0..3: ASCII magic `"KKCL"`
-/// - Bytes 4..23: 5 x uint32 little-endian: `[version=3, foodCount, notFoodCount, dim, metaLen]`
-/// - Bytes 24..24+metaLen: UTF-8 JSON object `{"ids":[...], "visWeight":0.28, "visThreshold":0.30}`
-/// - Next `foodCount * dim * 4` bytes: `debiasedTextEmbeddings` (mean-centered text, L2-norm)
-/// - Next `foodCount * dim * 4` bytes: `rawTextEmbeddings` (un-centered text, L2-norm)
-/// - Next `foodCount * dim * 4` bytes: `trainedVisualEmbeddings` (FoodSeg103 + Food-101 real photo centroids, mean-centered, L2-norm or zeros)
-/// - Next `notFoodCount * dim * 4` bytes: `notFoodEmbeddings` (7 distinct non-food anchors)
+/// - Bytes 4..23: 5 x uint32 little-endian: `[version=4, foodCount, notFoodCount, dim, metaLen]`
+/// - Bytes 24..24+metaLen: UTF-8 JSON `{"ids":[...], "subCenters":3, "visWeight":..., "visThreshold":..., "gateBias":..., "gateThreshold":...}`
+/// - `classifierWeights` (`foodCount * dim` f32)
+/// - `classifierBiases` (`foodCount` f32)
+/// - `rawTextEmbeddings` (`foodCount * dim` f32)
+/// - `visualSubCenters` (`foodCount * subCenters * dim` f32)
+/// - `notFoodEmbeddings` (`notFoodCount * dim` f32)
+/// - `foodGateWeights` (`dim` f32)
 class ClipFoodIndex {
   const ClipFoodIndex({
     required this.version,
     required this.foodCount,
     required this.notFoodCount,
     required this.dim,
+    required this.subCenters,
     required this.foodIds,
     required this.visWeight,
     required this.visThreshold,
-    required this.debiasedTextEmbeddings,
+    required this.gateBias,
+    required this.gateThreshold,
+    required this.classifierWeights,
+    required this.classifierBiases,
     required this.rawTextEmbeddings,
-    required this.trainedVisualEmbeddings,
+    required this.visualSubCenters,
     required this.notFoodEmbeddings,
+    required this.foodGateWeights,
   });
 
   static const double softmaxTemperature = 28.0;
@@ -40,13 +49,18 @@ class ClipFoodIndex {
   final int foodCount;
   final int notFoodCount;
   final int dim;
+  final int subCenters;
   final List<String> foodIds;
   final double visWeight;
   final double visThreshold;
-  final Float32List debiasedTextEmbeddings;
+  final double gateBias;
+  final double gateThreshold;
+  final Float32List classifierWeights;
+  final Float32List classifierBiases;
   final Float32List rawTextEmbeddings;
-  final Float32List trainedVisualEmbeddings;
+  final Float32List visualSubCenters;
   final Float32List notFoodEmbeddings;
+  final Float32List foodGateWeights;
 
   factory ClipFoodIndex.parse(Uint8List bytes) {
     if (bytes.length < 24) {
@@ -61,8 +75,8 @@ class ClipFoodIndex {
 
     final header = ByteData.sublistView(bytes, 4, 24);
     final version = header.getUint32(0, Endian.little);
-    if (version != 3) {
-      throw FormatException('Unsupported ClipFoodIndex version: $version (expected 3).');
+    if (version != 4) {
+      throw FormatException('Unsupported ClipFoodIndex version: $version (expected 4).');
     }
     final foodCount = header.getUint32(4, Endian.little);
     final notFoodCount = header.getUint32(8, Endian.little);
@@ -71,28 +85,37 @@ class ClipFoodIndex {
 
     const metaStart = 24;
     final metaEnd = metaStart + metaLen;
-    final foodFloats = foodCount * dim;
-    final notFoodFloats = notFoodCount * dim;
-    final totalFloatBytes = (foodFloats * 3 + notFoodFloats) * 4;
-    final expectedTotal = metaEnd + totalFloatBytes;
-    if (bytes.length < expectedTotal) {
-      throw FormatException(
-        'ClipFoodIndex v3 truncated: got ${bytes.length} bytes, expected $expectedTotal.',
-      );
+    if (bytes.length < metaEnd) {
+      throw const FormatException('ClipFoodIndex v4 metadata truncated.');
     }
 
     final rawJson = utf8.decode(bytes.sublist(metaStart, metaEnd));
     final decoded = jsonDecode(rawJson);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('ClipFoodIndex v3 metadata must be a JSON object.');
+      throw const FormatException('ClipFoodIndex v4 metadata must be a JSON object.');
     }
     final idsRaw = decoded['ids'];
     if (idsRaw is! List || idsRaw.length != foodCount) {
       throw const FormatException('ClipFoodIndex foodIds metadata does not match foodCount.');
     }
     final foodIds = List<String>.unmodifiable(idsRaw.map((e) => e.toString()));
-    final visWeight = (decoded['visWeight'] as num?)?.toDouble() ?? 0.28;
-    final visThreshold = (decoded['visThreshold'] as num?)?.toDouble() ?? 0.30;
+    final subCenters = (decoded['subCenters'] as num?)?.toInt() ?? 3;
+    final visWeight = (decoded['visWeight'] as num?)?.toDouble() ?? 0.22;
+    final visThreshold = (decoded['visThreshold'] as num?)?.toDouble() ?? 0.32;
+    final gateBias = (decoded['gateBias'] as num?)?.toDouble() ?? 0.0;
+    final gateThreshold = (decoded['gateThreshold'] as num?)?.toDouble() ?? 0.35;
+
+    final foodFloats = foodCount * dim;
+    final subFloats = foodCount * subCenters * dim;
+    final notFoodFloats = notFoodCount * dim;
+    final totalFloatBytes =
+        (foodFloats + foodCount + foodFloats + subFloats + notFoodFloats + dim) * 4;
+    final expectedTotal = metaEnd + totalFloatBytes;
+    if (bytes.length < expectedTotal) {
+      throw FormatException(
+        'ClipFoodIndex v4 truncated: got ${bytes.length} bytes, expected $expectedTotal.',
+      );
+    }
 
     final dataView = ByteData.sublistView(bytes, metaEnd, expectedTotal);
     var byteOffset = 0;
@@ -106,24 +129,63 @@ class ClipFoodIndex {
       return out;
     }
 
-    final debText = readMatrix(foodFloats);
+    final clsWeights = readMatrix(foodFloats);
+    final clsBiases = readMatrix(foodCount);
     final rawText = readMatrix(foodFloats);
-    final visDeb = readMatrix(foodFloats);
+    final subMat = readMatrix(subFloats);
     final notFood = readMatrix(notFoodFloats);
+    final gateW = readMatrix(dim);
 
     return ClipFoodIndex(
       version: version,
       foodCount: foodCount,
       notFoodCount: notFoodCount,
       dim: dim,
+      subCenters: subCenters,
       foodIds: foodIds,
       visWeight: visWeight,
       visThreshold: visThreshold,
-      debiasedTextEmbeddings: debText,
+      gateBias: gateBias,
+      gateThreshold: gateThreshold,
+      classifierWeights: clsWeights,
+      classifierBiases: clsBiases,
       rawTextEmbeddings: rawText,
-      trainedVisualEmbeddings: visDeb,
+      visualSubCenters: subMat,
       notFoodEmbeddings: notFood,
+      foodGateWeights: gateW,
     );
+  }
+
+  /// Evaluates the trained 512-D real-photo Food-vs-NonFood logistic gate (`0.0 .. 1.0`).
+  double foodGateProbability(List<double> normEmb) {
+    var z = gateBias;
+    for (var d = 0; d < dim; d++) {
+      z += normEmb[d] * foodGateWeights[d];
+    }
+    final clamped = z.clamp(-20.0, 20.0);
+    return 1.0 / (1.0 + math.exp(-clamped));
+  }
+
+  double _scoreClassOnEmbedding(List<double> emb, int f) {
+    final offset = f * dim;
+    var dotCls = classifierBiases[f].toDouble();
+    for (var d = 0; d < dim; d++) {
+      dotCls += emb[d] * classifierWeights[offset + d];
+    }
+    if (visWeight <= 0.0 || subCenters <= 0) return dotCls;
+
+    var maxSub = -10.0;
+    final subBase = f * subCenters * dim;
+    for (var k = 0; k < subCenters; k++) {
+      final kOff = subBase + k * dim;
+      var dotSub = 0.0;
+      for (var d = 0; d < dim; d++) {
+        dotSub += emb[d] * visualSubCenters[kOff + d];
+      }
+      if (dotSub > maxSub) maxSub = dotSub;
+    }
+    final bonus = maxSub > visThreshold ? visWeight * (maxSub - visThreshold) : 0.0;
+    return dotCls + bonus;
   }
 
   /// Convenience single-embedding wrapper around [classifyMultiCropEmbeddings].
@@ -153,22 +215,16 @@ class ClipFoodIndex {
     final scores = List<double>.filled(foodCount, -10.0);
 
     for (var f = 0; f < foodCount; f++) {
-      final offset = f * dim;
-      var dotDeb = 0.0;
-      var dotRaw = 0.0;
-      var dotVis = 0.0;
-      for (var d = 0; d < dim; d++) {
-        final v = emb[d];
-        dotDeb += v * debiasedTextEmbeddings[offset + d];
-        dotRaw += v * rawTextEmbeddings[offset + d];
-        dotVis += v * trainedVisualEmbeddings[offset + d];
-      }
-      final visBonus = dotVis > visThreshold ? visWeight * (dotVis - visThreshold) : 0.0;
-      final combined = dotDeb + visBonus;
+      final combined = _scoreClassOnEmbedding(emb, f);
       scores[f] = combined;
       if (combined > bestScore) {
         bestScore = combined;
         bestIdx = f;
+      }
+      final offset = f * dim;
+      var dotRaw = 0.0;
+      for (var d = 0; d < dim; d++) {
+        dotRaw += emb[d] * rawTextEmbeddings[offset + d];
       }
       if (dotRaw > bestRawFood) bestRawFood = dotRaw;
     }
@@ -182,7 +238,10 @@ class ClipFoodIndex {
       }
       if (dot > nfMax) nfMax = dot;
     }
-    if (nfMax > bestRawFood + 0.005 || bestRawFood < 0.145) return null;
+    final gp = foodGateProbability(emb);
+    if (nfMax > bestRawFood + 0.008 || bestRawFood < 0.135 || gp < gateThreshold) {
+      return null;
+    }
 
     final item = LocalFoodLibrary.findById(foodIds[bestIdx]);
     if (item == null) return null;
@@ -219,7 +278,7 @@ class ClipFoodIndex {
       );
     }
 
-    // 1. Dual-layer modality-aligned scoring across all crops (max over crops).
+    // 1. KKCL v4 WiSE-FT Cosine + K=3 Visual Sub-Center scoring across all crops (max over crops).
     final fusedMax = List<double>.filled(foodCount, -10.0);
     final cropRawMax = List<double>.filled(validCrops.length, -10.0);
     var globalRawFoodMax = -10.0;
@@ -227,20 +286,14 @@ class ClipFoodIndex {
     for (var c = 0; c < validCrops.length; c++) {
       final emb = validCrops[c];
       for (var f = 0; f < foodCount; f++) {
-        final offset = f * dim;
-        var dotDeb = 0.0;
-        var dotRaw = 0.0;
-        var dotVis = 0.0;
-        for (var d = 0; d < dim; d++) {
-          final v = emb[d];
-          dotDeb += v * debiasedTextEmbeddings[offset + d];
-          dotRaw += v * rawTextEmbeddings[offset + d];
-          dotVis += v * trainedVisualEmbeddings[offset + d];
-        }
-        final visBonus =
-            dotVis > visThreshold ? visWeight * (dotVis - visThreshold) : 0.0;
-        final combined = dotDeb + visBonus;
+        final combined = _scoreClassOnEmbedding(emb, f);
         if (combined > fusedMax[f]) fusedMax[f] = combined;
+
+        final offset = f * dim;
+        var dotRaw = 0.0;
+        for (var d = 0; d < dim; d++) {
+          dotRaw += emb[d] * rawTextEmbeddings[offset + d];
+        }
         if (dotRaw > cropRawMax[c]) cropRawMax[c] = dotRaw;
         if (dotRaw > globalRawFoodMax) globalRawFoodMax = dotRaw;
       }
@@ -248,16 +301,20 @@ class ClipFoodIndex {
 
     // Focus crop = best among zoomed/saliency/detector crops (indices 1..N-1) if present.
     var focusIdx = 0;
+    var maxFocusGateProb = foodGateProbability(validCrops[0]);
     if (validCrops.length > 1) {
       focusIdx = 1;
+      maxFocusGateProb = foodGateProbability(validCrops[1]);
       for (var c = 2; c < validCrops.length; c++) {
         if (cropRawMax[c] > cropRawMax[focusIdx]) focusIdx = c;
+        final gp = foodGateProbability(validCrops[c]);
+        if (gp > maxFocusGateProb) maxFocusGateProb = gp;
       }
     }
     final focusEmb = validCrops[focusIdx];
     final rawFocusFood = cropRawMax[focusIdx];
 
-    // 2. Non-food rejection on focus crop against 7 separate non-food anchors.
+    // 2. Hybrid Non-Food Gate: 7 text non-food anchors + trained 512-D real-photo background gate.
     var notFoodFocusMax = -10.0;
     for (var n = 0; n < notFoodCount; n++) {
       final offset = n * dim;
@@ -268,8 +325,9 @@ class ClipFoodIndex {
       if (dot > notFoodFocusMax) notFoodFocusMax = dot;
     }
 
-    final isLikelyNotFood =
-        (notFoodFocusMax > rawFocusFood + 0.005) || (globalRawFoodMax < 0.140);
+    final isLikelyNotFood = (notFoodFocusMax > rawFocusFood + 0.008) ||
+        (globalRawFoodMax < 0.135) ||
+        (maxFocusGateProb < gateThreshold);
 
     // 3. Rank all 128 foods + calibrated softmax.
     final rankedIndices = List<int>.generate(foodCount, (i) => i)
