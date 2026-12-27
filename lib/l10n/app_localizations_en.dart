@@ -251,6 +251,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Test recognition, clarifying questions, and photo coaching offline.';
 
   @override
+  String get sampleGrapes => 'Grapes';
+
+  @override
   String get sampleMandarin => 'Mandarin / orange';
 
   @override
@@ -281,7 +284,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get memoryMatchBadge => 'Recognized from your personal meal memory';
 
   @override
-  String get neuralDetectedPrefix => 'On-device TFLite AI saw';
+  String get neuralDetectedPrefix => 'On-device MobileCLIP AI saw';
 
   @override
   String get photoCoachNotFood =>

@@ -15,7 +15,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("tflite", "bin")
+        noCompress += listOf("onnx", "tflite", "bin")
     }
 
     defaultConfig {

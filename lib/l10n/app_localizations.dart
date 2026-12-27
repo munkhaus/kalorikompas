@@ -554,6 +554,12 @@ abstract class AppLocalizations {
   /// **'Test genkendelse, usikkerhedsspørgsmål og billed-coaching offline.'**
   String get scanDemoSubtitle;
 
+  /// No description provided for @sampleGrapes.
+  ///
+  /// In da, this message translates to:
+  /// **'Vindruer'**
+  String get sampleGrapes;
+
   /// No description provided for @sampleMandarin.
   ///
   /// In da, this message translates to:
@@ -617,7 +623,7 @@ abstract class AppLocalizations {
   /// No description provided for @neuralDetectedPrefix.
   ///
   /// In da, this message translates to:
-  /// **'Lokal TFLite AI så'**
+  /// **'Lokal MobileCLIP AI så'**
   String get neuralDetectedPrefix;
 
   /// No description provided for @photoCoachNotFood.

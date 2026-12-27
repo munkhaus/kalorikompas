@@ -416,6 +416,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
           runSpacing: 8,
           children: [
             _SampleChip(
+              id: 'sample_plate_grapes',
+              label: l10n.sampleGrapes,
+              onTap: () => _runSamplePlate(SamplePlatePreset.grapes),
+            ),
+            _SampleChip(
               id: 'sample_plate_mandarin',
               label: l10n.sampleMandarin,
               onTap: () => _runSamplePlate(SamplePlatePreset.mandarin),

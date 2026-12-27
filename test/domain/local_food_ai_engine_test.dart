@@ -1,9 +1,10 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:kalorikompas/core/domain/analytics_engine.dart';
+import 'package:kalorikompas/core/domain/clip_food_index.dart';
 import 'package:kalorikompas/core/domain/local_food_ai_engine.dart';
 import 'package:kalorikompas/core/domain/local_food_library.dart';
-import 'package:kalorikompas/core/domain/neural_food_fusion_engine.dart';
 import 'package:kalorikompas/core/domain/nutrition_models.dart';
 import 'package:kit_core_domain/kit_core_domain.dart';
 import 'package:test/test.dart';
@@ -83,74 +84,117 @@ void main() {
       expect(nextScan.selectedFood.id, equals('havregryn_groed'));
       expect(nextScan.matchedFromPersonalMemory, isTrue);
     });
+  });
 
-    test('NeuralFoodFusionEngine identifies real mandarin as citrus (never salmon) and asks citrus size Q', () {
+  group('ClipFoodIndex (MobileCLIP-S0 67-class binary index)', () {
+    late ClipFoodIndex clipIndex;
+
+    List<double> rowVector(String id) {
+      final idx = clipIndex.ids.indexOf(id);
+      expect(idx, greaterThanOrEqualTo(0), reason: 'Missing $id in food_clip_index.bin');
+      final start = idx * clipIndex.dim;
+      return List<double>.generate(
+        clipIndex.dim,
+        (d) => clipIndex.embeddings[start + d].toDouble(),
+      );
+    }
+
+    setUpAll(() {
+      final bytes = File('assets/models/food_clip_index.bin').readAsBytesSync();
+      clipIndex = ClipFoodIndex.parse(bytes);
+    });
+
+    test('compiled binary index has 67 x 512 embeddings and 100% parity with LocalFoodLibrary', () {
+      expect(clipIndex.version, equals(1));
+      expect(clipIndex.dim, equals(512));
+      expect(clipIndex.ids, contains(ClipFoodIndex.notFoodId));
+
+      final indexFoodIds = clipIndex.ids.where((id) => id != ClipFoodIndex.notFoodId).toSet();
+      final libraryFoodIds = LocalFoodLibrary.items.map((item) => item.id).toSet();
+
+      expect(indexFoodIds, equals(libraryFoodIds));
+      expect(indexFoodIds, containsAll(['vindruer', 'mandarin', 'kiwi', 'paere', 'tomat', 'ost_skiver']));
+    });
+
+    test('classifies grapes (vindruer) accurately with grape_portion clarifying Q', () {
       final engine = LocalFoodAiEngine();
-      final est = NeuralFoodFusionEngine.fuse(
+      final est = clipIndex.classifyEmbedding(
         engine: engine,
-        efficientNetPredictions: const [
-          NeuralLabelPrediction(
-            label: 'orange',
-            probability: 0.832,
-            source: NeuralModelSource.efficientNetLite2,
-          ),
-          NeuralLabelPrediction(
-            label: 'lemon',
-            probability: 0.055,
-            source: NeuralModelSource.efficientNetLite2,
-          ),
-        ],
-        aiyFoodPredictions: const [
-          NeuralLabelPrediction(
-            label: 'Calas',
-            probability: 0.137,
-            source: NeuralModelSource.aiyFoodV1,
-          ),
-        ],
-        visualEmbedding: LocalFoodLibrary.findById('mandarin')!.visualPrototype,
+        imageEmbedding: rowVector('vindruer'),
+        qualityReport: const ImageQualityReport(
+          averageBrightness: 0.62,
+          contrastScore: 0.52,
+          edgeDensity: 0.48,
+          issue: PhotoQualityIssue.none,
+        ),
+      );
+      expect(est.selectedFood.id, equals('vindruer'));
+      expect(est.confidenceTier, equals(ConfidenceTier.high));
+      expect(est.isLikelyNotFood, isFalse);
+      expect(est.usedNeuralTflite, isTrue);
+      expect(est.questions.any((q) => q.id == 'grape_portion'), isTrue);
+    });
+
+    test('classifies mandarin as citrus (never salmon) and asks citrus_size Q', () {
+      final engine = LocalFoodAiEngine();
+      final est = clipIndex.classifyEmbedding(
+        engine: engine,
+        imageEmbedding: rowVector('mandarin'),
         qualityReport: const ImageQualityReport(
           averageBrightness: 0.65,
-          contrastScore: 0.5,
-          edgeDensity: 0.4,
+          contrastScore: 0.50,
+          edgeDensity: 0.45,
           issue: PhotoQualityIssue.none,
         ),
       );
       expect(est.selectedFood.id, equals('mandarin'));
       expect(est.selectedFood.id, isNot(equals('laks_ovn')));
-      expect(est.candidates.map((c) => c.food.id), contains('appelsin'));
-      expect(est.questions.any((q) => q.id == 'citrus_size'), isTrue);
+      expect(est.confidenceTier, equals(ConfidenceTier.high));
       expect(est.isLikelyNotFood, isFalse);
-      expect(est.usedNeuralTflite, isTrue);
+      expect(est.questions.any((q) => q.id == 'citrus_size'), isTrue);
     });
 
-    test('NeuralFoodFusionEngine rejects non-food objects honestly', () {
+    test('rejects non-food objects honestly with isLikelyNotFood = true and low confidence', () {
       final engine = LocalFoodAiEngine();
-      final est = NeuralFoodFusionEngine.fuse(
+      final est = clipIndex.classifyEmbedding(
         engine: engine,
-        efficientNetPredictions: const [
-          NeuralLabelPrediction(
-            label: 'computer keyboard',
-            probability: 0.84,
-            source: NeuralModelSource.efficientNetLite2,
-          ),
-        ],
-        aiyFoodPredictions: const [
-          NeuralLabelPrediction(
-            label: 'Waffle',
-            probability: 0.11,
-            source: NeuralModelSource.aiyFoodV1,
-          ),
-        ],
-        visualEmbedding: List<double>.filled(16, 0.1),
+        imageEmbedding: rowVector(ClipFoodIndex.notFoodId),
         qualityReport: const ImageQualityReport(
-          averageBrightness: 0.5,
-          contrastScore: 0.5,
-          edgeDensity: 0.5,
+          averageBrightness: 0.55,
+          contrastScore: 0.50,
+          edgeDensity: 0.50,
           issue: PhotoQualityIssue.none,
         ),
       );
       expect(est.isLikelyNotFood, isTrue);
       expect(est.confidenceTier, equals(ConfidenceTier.low));
+      expect(est.rawNeuralSummary, contains('ikke mad'));
+    });
+
+    test('512-D PersonalVisualMemoryIndex remembers custom dish and matches next scan', () {
+      final engine = LocalFoodAiEngine();
+      final skyr = LocalFoodLibrary.findById('skyr_baer')!;
+      final emb = rowVector('skyr_baer');
+      engine.rememberMealLocally(
+        food: skyr,
+        queryEmbedding: emb,
+        grams: 250,
+        macros: skyr.macrosForGrams(250),
+      );
+
+      final nextScan = clipIndex.classifyEmbedding(
+        engine: engine,
+        imageEmbedding: emb,
+        qualityReport: const ImageQualityReport(
+          averageBrightness: 0.60,
+          contrastScore: 0.50,
+          edgeDensity: 0.50,
+          issue: PhotoQualityIssue.none,
+        ),
+      );
+      expect(nextScan.selectedFood.id, equals('skyr_baer'));
+      expect(nextScan.matchedFromPersonalMemory, isTrue);
+      expect(nextScan.confidenceTier, equals(ConfidenceTier.high));
     });
   });
 

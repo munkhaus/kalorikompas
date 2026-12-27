@@ -1,7 +1,7 @@
 name: kalorikompas
-description: KaloriKompas — Privacy-first Flutter calorie counter with real on-device TFLite AI food recognition, guided clarifying Q&A, goal onboarding, calendar & statistics.
+description: KaloriKompas — Privacy-first Flutter calorie counter with on-device Apple MobileCLIP-S0 vision-language AI food recognition, guided clarifying Q&A, goal onboarding, calendar & statistics.
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -17,7 +17,7 @@ dependencies:
   image_picker: ^1.1.2
   path_provider: ^2.1.5
   shared_preferences: ^2.5.3
-  tflite_flutter: ^0.12.1
+  flutter_onnxruntime: ^1.10.0
   kit_core_domain:
     path: packages/kit_core_domain
   kit_ui:
@@ -37,7 +37,5 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
-    - assets/models/efficientnet_lite2.tflite
-    - assets/models/imagenet_labels.txt
-    - assets/models/aiy_food_v1.tflite
-    - assets/models/aiy_food_v1_labels.txt
+    - assets/models/mobileclip_s0_vision_fp16.onnx
+    - assets/models/food_clip_index.bin
