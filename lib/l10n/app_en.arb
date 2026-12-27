@@ -171,5 +171,27 @@
   "cancelAction": "Cancel",
   "confirmAction": "Confirm",
   "saveAction": "Save",
-  "deleteAction": "Delete"
+  "deleteAction": "Delete",
+
+  "scanModeBarcode": "Barcode",
+  "barcodeTitle": "Scan barcode (EAN-13 / UPC)",
+  "barcodeSubtitle": "Looks up offline food catalog and Open Food Facts — exact nutrition straight from the package.",
+  "barcodeStartCamera": "Start barcode camera",
+  "barcodeStopCamera": "Stop camera",
+  "barcodeManualHint": "Or type EAN-13 (e.g. 5701234567890)",
+  "barcodeLookupBtn": "Look up",
+  "barcodeOfflineBadge": "Offline catalog",
+  "barcodeOnlineBadge": "Open Food Facts",
+  "plateItemsTitle": "Multiple items on plate",
+  "plateItemsSubtitle": "Adjust grams per item or add extra sides.",
+  "addSideItemAction": "+ Add side item",
+  "logAllPlateItems": "Log entire meal",
+  "gramSliderLabel": "Portion",
+  "libraryCatalogCount": "foods (incl. DTU Frida 5.5)",
+  "settingsAiEngineTitle": "Local AI engine (Dual-Engine)",
+  "settingsAiEngineFast": "Fast Two-Stage (NanoDet + MobileCLIP2-S0)",
+  "settingsAiEngineFastNote": "100% offline in app (<0.5s) · 128 food classes + 1,381 DTU Frida foods.",
+  "settingsAiEngineVlm": "Deep Local VLM (Gemma 3n E2B · Wi-Fi pack)",
+  "settingsAiEngineVlmNote": "Optional on-device multimodal pack for complex meals. Automatically uses Fast Two-Stage until downloaded.",
+  "settingsDataAttribution": "Nutrition data: DTU Food Institute Frida 5.5 (CC BY 4.0) & Open Food Facts (ODbL)."
 }

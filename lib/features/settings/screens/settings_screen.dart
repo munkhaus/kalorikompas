@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kit_ui/kit_ui.dart';
 
 import '../../../core/domain/tdee_calculator.dart';
+import '../../../core/services/local_vlm_service.dart';
 import '../../../core/state/app_state_controller.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/nutrition_formatters.dart';
@@ -386,6 +387,8 @@ class SettingsScreen extends ConsumerWidget {
                     },
                   ),
                   Divider(height: 1, color: tokens.borderHairline),
+                  _DualEngineAiTile(vlmService: ref.read(localVlmServiceProvider)),
+                  Divider(height: 1, color: tokens.borderHairline),
                   ListTile(
                     leading: Icon(Icons.delete_forever_outlined,
                         color: scheme.error),
@@ -403,9 +406,101 @@ class SettingsScreen extends ConsumerWidget {
                 message: l10n.onboardingWellnessDisclaimer,
                 icon: Icons.health_and_safety_outlined,
               ),
+              const SizedBox(height: 10),
+              Text(
+                l10n.settingsDataAttribution,
+                style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
+              ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DualEngineAiTile extends StatefulWidget {
+  const _DualEngineAiTile({required this.vlmService});
+  final LocalVlmService vlmService;
+
+  @override
+  State<_DualEngineAiTile> createState() => _DualEngineAiTileState();
+}
+
+class _DualEngineAiTileState extends State<_DualEngineAiTile> {
+  LocalAiEngineMode _mode = LocalAiEngineMode.fastTwoStage;
+  bool _packDownloaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final status = await widget.vlmService.loadStatus();
+    if (!mounted) return;
+    setState(() {
+      _mode = status.mode;
+      _packDownloaded = status.packDownloaded;
+    });
+  }
+
+  Future<void> _selectMode(LocalAiEngineMode mode) async {
+    await widget.vlmService.setMode(mode);
+    if (!mounted) return;
+    setState(() => _mode = mode);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final tokens = AppDesignTokens.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_outlined),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l10n.settingsAiEngineTitle,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text(l10n.settingsAiEngineFast),
+                selected: _mode == LocalAiEngineMode.fastTwoStage,
+                onSelected: (_) => _selectMode(LocalAiEngineMode.fastTwoStage),
+              ),
+              ChoiceChip(
+                label: Text(l10n.settingsAiEngineVlm),
+                selected: _mode == LocalAiEngineMode.deepLocalVlm,
+                onSelected: (_) => _selectMode(LocalAiEngineMode.deepLocalVlm),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _mode == LocalAiEngineMode.fastTwoStage
+                ? l10n.settingsAiEngineFastNote
+                : '${l10n.settingsAiEngineVlmNote}${_packDownloaded ? '' : ' (~${LocalVlmService.estimatedPackSizeMb} MB)'}',
+            style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
+          ),
+        ],
       ),
     );
   }

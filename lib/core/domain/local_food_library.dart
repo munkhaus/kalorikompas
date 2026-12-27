@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'nutrition_models.dart';
 
 part 'local_food_items_extra.dart';
@@ -763,11 +765,152 @@ abstract final class LocalFoodLibrary {
     ..._extraFoodItems,
   ];
 
-  static FoodItem? findById(String id) {
-    for (final item in items) {
-      if (item.id == id) return item;
+  static final List<FoodItem> _extraVisualItems = <FoodItem>[];
+  static final List<FoodItem> _fridaItems = <FoodItem>[];
+  static final Map<String, FoodItem> _byIdCache = <String, FoodItem>{};
+
+  static void _rebuildCache() {
+    _byIdCache
+      ..clear()
+      ..addEntries(items.map((e) => MapEntry(e.id, e)))
+      ..addEntries(_extraVisualItems.map((e) => MapEntry(e.id, e)))
+      ..addEntries(_fridaItems.map((e) => MapEntry(e.id, e)));
+  }
+
+  static List<FoodItem> get allVisualItems =>
+      <FoodItem>[...items, ..._extraVisualItems];
+
+  static int get fridaCount => _fridaItems.length;
+
+  static int get totalCatalogCount =>
+      items.length + _extraVisualItems.length + _fridaItems.length;
+
+  /// Pure-Dart loader for `assets/data/visual_food_catalog.json` (62 extra visual foods).
+  static int registerVisualItemsJson(String rawJson) {
+    final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+    final list = (decoded['items'] as List<dynamic>? ?? const []);
+    final coreIds = items.map((e) => e.id).toSet();
+    final parsed = <FoodItem>[];
+    const zeroProto = <double>[
+      0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.5, 0.4,
+      0.5, 0.4, 0.4, 0.6, 0.5, 0.5, 0.4, 0.4,
+    ];
+    for (final raw in list) {
+      if (raw is! Map<String, dynamic>) continue;
+      final id = (raw['id'] as String?) ?? '';
+      if (id.isEmpty || coreIds.contains(id)) continue;
+      parsed.add(
+        FoodItem(
+          id: id,
+          nameDa: (raw['nameDa'] as String?) ?? id,
+          nameEn: (raw['nameEn'] as String?) ?? id,
+          category: _parseCategory(raw['category'] as String?),
+          per100g: NutritionMacros.sanitized(
+            kcal: (raw['kcal'] as num?)?.toDouble() ?? 0,
+            proteinG: (raw['proteinG'] as num?)?.toDouble() ?? 0,
+            carbsG: (raw['carbsG'] as num?)?.toDouble() ?? 0,
+            fatG: (raw['fatG'] as num?)?.toDouble() ?? 0,
+            fiberG: (raw['fiberG'] as num?)?.toDouble() ?? 0,
+          ),
+          defaultPortionG: (raw['defaultPortionG'] as num?)?.toDouble() ?? 100,
+          portionLabelDa: (raw['portionLabelDa'] as String?) ?? '100 g',
+          portionLabelEn: (raw['portionLabelEn'] as String?) ?? '100 g',
+          questionProfile: _parseProfile(raw['questionProfile'] as String?),
+          aliases: ((raw['aliases'] as List<dynamic>?) ?? const [])
+              .map((e) => e.toString())
+              .toList(),
+          hasHighCalorieVariance: (raw['hasHighCalorieVariance'] as bool?) ?? false,
+          visualPrototype: zeroProto,
+        ),
+      );
     }
-    return null;
+    _extraVisualItems
+      ..clear()
+      ..addAll(parsed);
+    _rebuildCache();
+    return parsed.length;
+  }
+
+  /// Pure-Dart loader for `assets/data/dtu_frida_5_5.json` (1,381 official DTU Frida Danish foods, CC BY 4.0).
+  static int registerFridaJson(String rawJson) {
+    final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+    final list = (decoded['items'] as List<dynamic>? ?? const []);
+    final parsed = <FoodItem>[];
+    const zeroProto = <double>[
+      0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.5, 0.4,
+      0.5, 0.4, 0.4, 0.6, 0.5, 0.5, 0.4, 0.4,
+    ];
+    for (final raw in list) {
+      if (raw is! Map<String, dynamic>) continue;
+      final id = (raw['id'] as String?) ?? '';
+      final name = (raw['n'] as String?) ?? '';
+      if (id.isEmpty || name.isEmpty) continue;
+      parsed.add(
+        FoodItem(
+          id: id,
+          nameDa: name,
+          nameEn: name,
+          category: _inferFridaCategory(name),
+          per100g: NutritionMacros.sanitized(
+            kcal: (raw['k'] as num?)?.toDouble() ?? 0,
+            proteinG: (raw['p'] as num?)?.toDouble() ?? 0,
+            carbsG: (raw['c'] as num?)?.toDouble() ?? 0,
+            fatG: (raw['f'] as num?)?.toDouble() ?? 0,
+            fiberG: (raw['fi'] as num?)?.toDouble() ?? 0,
+          ),
+          defaultPortionG: 100,
+          portionLabelDa: '100 g (DTU Frida)',
+          portionLabelEn: '100 g (DTU Frida)',
+          questionProfile: QuestionProfile.fruitOrSimple,
+          aliases: const ['frida', 'dtu'],
+          visualPrototype: zeroProto,
+        ),
+      );
+    }
+    _fridaItems
+      ..clear()
+      ..addAll(parsed);
+    _rebuildCache();
+    return parsed.length;
+  }
+
+  static FoodCategory _parseCategory(String? raw) {
+    for (final c in FoodCategory.values) {
+      if (c.name == raw) return c;
+    }
+    return FoodCategory.compositeMeal;
+  }
+
+  static QuestionProfile _parseProfile(String? raw) {
+    for (final p in QuestionProfile.values) {
+      if (p.name == raw) return p;
+    }
+    return QuestionProfile.cookedDish;
+  }
+
+  static FoodCategory _inferFridaCategory(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('mælk') || lower.contains('ost') || lower.contains('yoghurt') || lower.contains('skyr') || lower.contains('fløde')) {
+      return FoodCategory.dairy;
+    }
+    if (lower.contains('brød') || lower.contains('bolle') || lower.contains('mel') || lower.contains('pasta') || lower.contains('ris') || lower.contains('havre')) {
+      return FoodCategory.breadAndGrains;
+    }
+    if (lower.contains('kylling') || lower.contains('okse') || lower.contains('svin') || lower.contains('laks') || lower.contains('fisk') || lower.contains('torsk') || lower.contains('æg') || lower.contains('reje')) {
+      return FoodCategory.protein;
+    }
+    if (lower.contains('juice') || lower.contains('kaffe') || lower.contains('te,') || lower.contains('øl') || lower.contains('vin') || lower.contains('sodavand') || lower.contains('vand')) {
+      return FoodCategory.drink;
+    }
+    if (lower.contains('kage') || lower.contains('chokolade') || lower.contains('slik') || lower.contains('is,') || lower.contains('kiks') || lower.contains('chips') || lower.contains('nød') || lower.contains('mandel')) {
+      return FoodCategory.snackAndSweet;
+    }
+    return FoodCategory.fruitAndVeg;
+  }
+
+  static FoodItem? findById(String id) {
+    if (_byIdCache.isEmpty) _rebuildCache();
+    return _byIdCache[id];
   }
 
   static FoodItem? findByBarcode(String rawCode) {
@@ -776,19 +919,40 @@ abstract final class LocalFoodLibrary {
     for (final item in items) {
       if (item.barcode == cleaned) return item;
     }
+    for (final item in _extraVisualItems) {
+      if (item.barcode == cleaned) return item;
+    }
     return null;
   }
 
-  static List<FoodItem> search(String query, {FoodCategory? category}) {
+  static List<FoodItem> search(
+    String query, {
+    FoodCategory? category,
+    int maxResults = 80,
+  }) {
     final q = query.trim().toLowerCase();
-    final filtered = items.where((item) {
+    bool matches(FoodItem item) {
       if (category != null && item.category != category) return false;
       if (q.isEmpty) return true;
       if (item.nameDa.toLowerCase().contains(q)) return true;
       if (item.nameEn.toLowerCase().contains(q)) return true;
       if (item.barcode != null && item.barcode!.contains(q)) return true;
       return item.aliases.any((a) => a.toLowerCase().contains(q));
-    }).toList();
-    return filtered;
+    }
+
+    final results = <FoodItem>[];
+    for (final item in items) {
+      if (matches(item)) results.add(item);
+    }
+    for (final item in _extraVisualItems) {
+      if (matches(item)) results.add(item);
+    }
+    if (q.isNotEmpty || category != null) {
+      for (final item in _fridaItems) {
+        if (results.length >= maxResults) break;
+        if (matches(item)) results.add(item);
+      }
+    }
+    return results.length > maxResults ? results.sublist(0, maxResults) : results;
   }
 }

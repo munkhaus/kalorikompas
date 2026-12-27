@@ -6,37 +6,51 @@ import 'package:kit_vision_index/kit_vision_index.dart';
 
 import 'local_food_ai_engine.dart';
 import 'local_food_library.dart';
+import 'nutrition_models.dart';
 
-/// Pure-Dart MobileCLIP-S0 zero-shot food index parser & classifier.
+/// Pure-Dart MobileCLIP2-S0 Dual-Layer Hybrid Visual+Text food index parser &
+/// multi-crop / multi-region classifier (KKCL v3).
 ///
-/// Binary layout (`assets/models/food_clip_index.bin`):
+/// Binary layout (`assets/models/food_clip_index.bin`, version 3):
 /// - Bytes 0..3: ASCII magic `"KKCL"`
-/// - Bytes 4..19: 4 x uint32 little-endian: `[version, count, dim, metaLen]`
-/// - Bytes 20..20+metaLen: UTF-8 JSON array of `count` ID strings
-///   (every [FoodItem.id] in [LocalFoodLibrary] plus `"__not_food__"`)
-/// - Remaining `count * dim * 4` bytes: little-endian Float32 row-major matrix,
-///   pre-normalized to unit L2 length per row.
+/// - Bytes 4..23: 5 x uint32 little-endian: `[version=3, foodCount, notFoodCount, dim, metaLen]`
+/// - Bytes 24..24+metaLen: UTF-8 JSON object `{"ids":[...], "visWeight":0.28, "visThreshold":0.30}`
+/// - Next `foodCount * dim * 4` bytes: `debiasedTextEmbeddings` (mean-centered text, L2-norm)
+/// - Next `foodCount * dim * 4` bytes: `rawTextEmbeddings` (un-centered text, L2-norm)
+/// - Next `foodCount * dim * 4` bytes: `trainedVisualEmbeddings` (FoodSeg103 + Food-101 real photo centroids, mean-centered, L2-norm or zeros)
+/// - Next `notFoodCount * dim * 4` bytes: `notFoodEmbeddings` (7 distinct non-food anchors)
 class ClipFoodIndex {
   const ClipFoodIndex({
     required this.version,
-    required this.count,
+    required this.foodCount,
+    required this.notFoodCount,
     required this.dim,
-    required this.ids,
-    required this.embeddings,
+    required this.foodIds,
+    required this.visWeight,
+    required this.visThreshold,
+    required this.debiasedTextEmbeddings,
+    required this.rawTextEmbeddings,
+    required this.trainedVisualEmbeddings,
+    required this.notFoodEmbeddings,
   });
 
-  static const String notFoodId = '__not_food__';
-  static const double softmaxTemperature = 40.0;
+  static const double softmaxTemperature = 28.0;
 
   final int version;
-  final int count;
+  final int foodCount;
+  final int notFoodCount;
   final int dim;
-  final List<String> ids;
-  final Float32List embeddings;
+  final List<String> foodIds;
+  final double visWeight;
+  final double visThreshold;
+  final Float32List debiasedTextEmbeddings;
+  final Float32List rawTextEmbeddings;
+  final Float32List trainedVisualEmbeddings;
+  final Float32List notFoodEmbeddings;
 
   factory ClipFoodIndex.parse(Uint8List bytes) {
-    if (bytes.length < 20) {
-      throw const FormatException('ClipFoodIndex buffer too short (<20 bytes).');
+    if (bytes.length < 24) {
+      throw const FormatException('ClipFoodIndex buffer too short (<24 bytes).');
     }
     if (bytes[0] != 0x4B || // K
         bytes[1] != 0x4B || // K
@@ -45,106 +59,232 @@ class ClipFoodIndex {
       throw const FormatException('Invalid ClipFoodIndex magic header (expected KKCL).');
     }
 
-    final header = ByteData.sublistView(bytes, 4, 20);
+    final header = ByteData.sublistView(bytes, 4, 24);
     final version = header.getUint32(0, Endian.little);
-    final count = header.getUint32(4, Endian.little);
-    final dim = header.getUint32(8, Endian.little);
-    final metaLen = header.getUint32(12, Endian.little);
+    if (version != 3) {
+      throw FormatException('Unsupported ClipFoodIndex version: $version (expected 3).');
+    }
+    final foodCount = header.getUint32(4, Endian.little);
+    final notFoodCount = header.getUint32(8, Endian.little);
+    final dim = header.getUint32(12, Endian.little);
+    final metaLen = header.getUint32(16, Endian.little);
 
-    const metaStart = 20;
+    const metaStart = 24;
     final metaEnd = metaStart + metaLen;
-    final expectedTotal = metaEnd + (count * dim * 4);
+    final foodFloats = foodCount * dim;
+    final notFoodFloats = notFoodCount * dim;
+    final totalFloatBytes = (foodFloats * 3 + notFoodFloats) * 4;
+    final expectedTotal = metaEnd + totalFloatBytes;
     if (bytes.length < expectedTotal) {
       throw FormatException(
-        'ClipFoodIndex truncated: got ${bytes.length} bytes, expected $expectedTotal.',
+        'ClipFoodIndex v3 truncated: got ${bytes.length} bytes, expected $expectedTotal.',
       );
     }
 
     final rawJson = utf8.decode(bytes.sublist(metaStart, metaEnd));
     final decoded = jsonDecode(rawJson);
-    if (decoded is! List || decoded.length != count) {
-      throw const FormatException('ClipFoodIndex ID metadata does not match count.');
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('ClipFoodIndex v3 metadata must be a JSON object.');
     }
-    final ids = List<String>.unmodifiable(decoded.map((e) => e.toString()));
+    final idsRaw = decoded['ids'];
+    if (idsRaw is! List || idsRaw.length != foodCount) {
+      throw const FormatException('ClipFoodIndex foodIds metadata does not match foodCount.');
+    }
+    final foodIds = List<String>.unmodifiable(idsRaw.map((e) => e.toString()));
+    final visWeight = (decoded['visWeight'] as num?)?.toDouble() ?? 0.28;
+    final visThreshold = (decoded['visThreshold'] as num?)?.toDouble() ?? 0.30;
 
-    // Read Float32 values via ByteData to safely handle non-4-byte-aligned metaEnd.
-    final embData = ByteData.sublistView(bytes, metaEnd, expectedTotal);
-    final totalFloats = count * dim;
-    final embeddings = Float32List(totalFloats);
-    for (var i = 0; i < totalFloats; i++) {
-      embeddings[i] = embData.getFloat32(i * 4, Endian.little);
+    final dataView = ByteData.sublistView(bytes, metaEnd, expectedTotal);
+    var byteOffset = 0;
+
+    Float32List readMatrix(int countFloats) {
+      final out = Float32List(countFloats);
+      for (var i = 0; i < countFloats; i++) {
+        out[i] = dataView.getFloat32(byteOffset, Endian.little);
+        byteOffset += 4;
+      }
+      return out;
     }
+
+    final debText = readMatrix(foodFloats);
+    final rawText = readMatrix(foodFloats);
+    final visDeb = readMatrix(foodFloats);
+    final notFood = readMatrix(notFoodFloats);
 
     return ClipFoodIndex(
       version: version,
-      count: count,
+      foodCount: foodCount,
+      notFoodCount: notFoodCount,
       dim: dim,
-      ids: ids,
-      embeddings: embeddings,
+      foodIds: foodIds,
+      visWeight: visWeight,
+      visThreshold: visThreshold,
+      debiasedTextEmbeddings: debText,
+      rawTextEmbeddings: rawText,
+      trainedVisualEmbeddings: visDeb,
+      notFoodEmbeddings: notFood,
     );
   }
 
-  /// Returns cosine similarity scores for every entry in the index, sorted descending.
-  List<({String id, double similarity})> scoreAll(List<double> rawEmbedding) {
-    if (rawEmbedding.length != dim) {
-      return const [];
-    }
-    final norm = PersonalVisualMemoryIndex.normalize(rawEmbedding);
-    final scored = <({String id, double similarity})>[];
-    for (var row = 0; row < count; row++) {
-      final offset = row * dim;
-      var dot = 0.0;
-      for (var d = 0; d < dim; d++) {
-        dot += norm[d] * embeddings[offset + d];
-      }
-      scored.add((id: ids[row], similarity: dot));
-    }
-    scored.sort((a, b) => b.similarity.compareTo(a.similarity));
-    return scored;
-  }
-
-  /// Classifies a 512-D MobileCLIP image embedding against all 67 classes + personal memory,
-  /// calibrating honest confidence tiers, non-food rejection, and tailored clarifying Q&A.
+  /// Convenience single-embedding wrapper around [classifyMultiCropEmbeddings].
   FoodScanEstimate classifyEmbedding({
     required LocalFoodAiEngine engine,
     required List<double> imageEmbedding,
     required ImageQualityReport qualityReport,
+    String activeEngineLabel = 'MobileCLIP2-S0',
   }) {
-    final normalizedQuery = PersonalVisualMemoryIndex.normalize(imageEmbedding);
-    final scored = scoreAll(normalizedQuery);
-    if (scored.isEmpty) {
+    return classifyMultiCropEmbeddings(
+      engine: engine,
+      cropEmbeddings: [imageEmbedding],
+      qualityReport: qualityReport,
+      activeEngineLabel: activeEngineLabel,
+    );
+  }
+
+  /// Classifies a single detected Stage-1 bounding-box embedding into a [DetectedPlateItem].
+  /// Returns `null` if the region looks like non-food (empty table, cloth, hand, etc.).
+  DetectedPlateItem? classifyRegionBox(List<double> rawEmbedding) {
+    if (rawEmbedding.length != dim || foodCount == 0) return null;
+    final emb = PersonalVisualMemoryIndex.normalize(rawEmbedding);
+
+    var bestIdx = 0;
+    var bestScore = -10.0;
+    var bestRawFood = -10.0;
+    final scores = List<double>.filled(foodCount, -10.0);
+
+    for (var f = 0; f < foodCount; f++) {
+      final offset = f * dim;
+      var dotDeb = 0.0;
+      var dotRaw = 0.0;
+      var dotVis = 0.0;
+      for (var d = 0; d < dim; d++) {
+        final v = emb[d];
+        dotDeb += v * debiasedTextEmbeddings[offset + d];
+        dotRaw += v * rawTextEmbeddings[offset + d];
+        dotVis += v * trainedVisualEmbeddings[offset + d];
+      }
+      final visBonus = dotVis > visThreshold ? visWeight * (dotVis - visThreshold) : 0.0;
+      final combined = dotDeb + visBonus;
+      scores[f] = combined;
+      if (combined > bestScore) {
+        bestScore = combined;
+        bestIdx = f;
+      }
+      if (dotRaw > bestRawFood) bestRawFood = dotRaw;
+    }
+
+    var nfMax = -10.0;
+    for (var n = 0; n < notFoodCount; n++) {
+      final offset = n * dim;
+      var dot = 0.0;
+      for (var d = 0; d < dim; d++) {
+        dot += emb[d] * notFoodEmbeddings[offset + d];
+      }
+      if (dot > nfMax) nfMax = dot;
+    }
+    if (nfMax > bestRawFood + 0.005 || bestRawFood < 0.145) return null;
+
+    final item = LocalFoodLibrary.findById(foodIds[bestIdx]);
+    if (item == null) return null;
+
+    var sumExp = 0.0;
+    for (var f = 0; f < foodCount; f++) {
+      sumExp += math.exp((scores[f] - bestScore) * softmaxTemperature);
+    }
+    final prob = sumExp > 0 ? (1.0 / sumExp).clamp(0.05, 0.99) : 0.5;
+    return DetectedPlateItem(
+      food: item,
+      grams: item.defaultPortionG,
+      confidence: prob,
+      selected: true,
+    );
+  }
+
+  /// Classifies 1..N multi-scale + foreground-saliency + detector-box MobileCLIP2 embeddings.
+  FoodScanEstimate classifyMultiCropEmbeddings({
+    required LocalFoodAiEngine engine,
+    required List<List<double>> cropEmbeddings,
+    required ImageQualityReport qualityReport,
+    List<DetectedPlateItem> detectedPlateItems = const [],
+    String activeEngineLabel = 'MobileCLIP2-S0',
+  }) {
+    final validCrops = cropEmbeddings
+        .where((e) => e.length == dim)
+        .map(PersonalVisualMemoryIndex.normalize)
+        .toList();
+    if (validCrops.isEmpty || foodCount == 0) {
       return engine.analyzeEmbedding(
         queryEmbedding: List<double>.filled(16, 0.0),
         qualityReport: qualityReport,
       );
     }
 
-    // 1. Temperature-calibrated softmax over all classes (including __not_food__).
-    final maxSim = scored.first.similarity;
+    // 1. Dual-layer modality-aligned scoring across all crops (max over crops).
+    final fusedMax = List<double>.filled(foodCount, -10.0);
+    final cropRawMax = List<double>.filled(validCrops.length, -10.0);
+    var globalRawFoodMax = -10.0;
+
+    for (var c = 0; c < validCrops.length; c++) {
+      final emb = validCrops[c];
+      for (var f = 0; f < foodCount; f++) {
+        final offset = f * dim;
+        var dotDeb = 0.0;
+        var dotRaw = 0.0;
+        var dotVis = 0.0;
+        for (var d = 0; d < dim; d++) {
+          final v = emb[d];
+          dotDeb += v * debiasedTextEmbeddings[offset + d];
+          dotRaw += v * rawTextEmbeddings[offset + d];
+          dotVis += v * trainedVisualEmbeddings[offset + d];
+        }
+        final visBonus =
+            dotVis > visThreshold ? visWeight * (dotVis - visThreshold) : 0.0;
+        final combined = dotDeb + visBonus;
+        if (combined > fusedMax[f]) fusedMax[f] = combined;
+        if (dotRaw > cropRawMax[c]) cropRawMax[c] = dotRaw;
+        if (dotRaw > globalRawFoodMax) globalRawFoodMax = dotRaw;
+      }
+    }
+
+    // Focus crop = best among zoomed/saliency/detector crops (indices 1..N-1) if present.
+    var focusIdx = 0;
+    if (validCrops.length > 1) {
+      focusIdx = 1;
+      for (var c = 2; c < validCrops.length; c++) {
+        if (cropRawMax[c] > cropRawMax[focusIdx]) focusIdx = c;
+      }
+    }
+    final focusEmb = validCrops[focusIdx];
+    final rawFocusFood = cropRawMax[focusIdx];
+
+    // 2. Non-food rejection on focus crop against 7 separate non-food anchors.
+    var notFoodFocusMax = -10.0;
+    for (var n = 0; n < notFoodCount; n++) {
+      final offset = n * dim;
+      var dot = 0.0;
+      for (var d = 0; d < dim; d++) {
+        dot += focusEmb[d] * notFoodEmbeddings[offset + d];
+      }
+      if (dot > notFoodFocusMax) notFoodFocusMax = dot;
+    }
+
+    final isLikelyNotFood =
+        (notFoodFocusMax > rawFocusFood + 0.005) || (globalRawFoodMax < 0.140);
+
+    // 3. Rank all 128 foods + calibrated softmax.
+    final rankedIndices = List<int>.generate(foodCount, (i) => i)
+      ..sort((a, b) => fusedMax[b].compareTo(fusedMax[a]));
+
+    final topScore = fusedMax[rankedIndices.first];
     var sumExp = 0.0;
-    final expWeights = List<double>.filled(scored.length, 0.0);
-    for (var i = 0; i < scored.length; i++) {
-      final w = math.exp((scored[i].similarity - maxSim) * softmaxTemperature);
+    final expWeights = List<double>.filled(foodCount, 0.0);
+    for (var i = 0; i < foodCount; i++) {
+      final w = math.exp((fusedMax[i] - topScore) * softmaxTemperature);
       expWeights[i] = w;
       sumExp += w;
     }
 
-    final probById = <String, double>{};
-    final simById = <String, double>{};
-    for (var i = 0; i < scored.length; i++) {
-      probById[scored[i].id] = sumExp > 0 ? expWeights[i] / sumExp : 0.0;
-      simById[scored[i].id] = scored[i].similarity;
-    }
-
-    final foodScored = scored.where((s) => s.id != notFoodId).toList();
-    final topFoodSim = foodScored.isNotEmpty ? foodScored.first.similarity : 0.0;
-    final notFoodProb = probById[notFoodId] ?? 0.0;
-
-    // Non-food guard: top-1 is __not_food__ OR even the best food cosine sim is too weak.
-    final isLikelyNotFood =
-        scored.first.id == notFoodId || topFoodSim < 0.165;
-
-    // 2. Check user's on-device PersonalVisualMemoryIndex (512-D semantic meal memory).
+    // 4. Check user's 512-D PersonalVisualMemoryIndex using the tight focus crop.
     final candidates = <FoodRecognitionCandidate>[];
     final seenIds = <String>{};
     var matchedFromPersonalMemory = false;
@@ -152,7 +292,7 @@ class ClipFoodIndex {
 
     if (!isLikelyNotFood) {
       final personalHits = engine.personalMemory.match(
-        normalizedQuery,
+        focusEmb,
         limit: 2,
         minSimilarity: 0.85,
       );
@@ -175,15 +315,17 @@ class ClipFoodIndex {
       }
     }
 
-    // 3. Add top MobileCLIP food candidates with calibrated softmax probability.
-    for (final s in foodScored) {
+    // 5. Fill top-3 MobileCLIP2 candidates.
+    for (final idx in rankedIndices) {
       if (candidates.length >= 3) break;
-      final item = LocalFoodLibrary.findById(s.id);
+      final fid = foodIds[idx];
+      final item = LocalFoodLibrary.findById(fid);
       if (item != null && seenIds.add(item.id)) {
+        final prob = sumExp > 0 ? expWeights[idx] / sumExp : 0.0;
         candidates.add(
           FoodRecognitionCandidate(
             food: item,
-            similarity: (probById[s.id] ?? 0.0).clamp(0.01, 0.99),
+            similarity: prob.clamp(0.01, 0.99),
             fromPersonalMemory: false,
           ),
         );
@@ -197,14 +339,13 @@ class ClipFoodIndex {
     final secondProb = candidates.length >= 2 ? candidates[1].similarity : 0.0;
     final margin = (topProb - secondProb).clamp(0.0, 1.0);
 
-    // 4. Honest confidence tier calibration tuned on 36 real Wikimedia food photos.
     final ConfidenceTier tier;
     if (isLikelyNotFood || qualityReport.hasWarning) {
       tier = ConfidenceTier.low;
     } else if ((matchedFromPersonalMemory && topPersonalSim >= 0.85) ||
-        (topFoodSim >= 0.24 && topProb >= 0.55)) {
+        (topScore >= 0.24 && topProb >= 0.45)) {
       tier = ConfidenceTier.high;
-    } else if (topFoodSim >= 0.18 && topProb >= 0.25) {
+    } else if (topScore >= 0.16 && topProb >= 0.20) {
       tier = ConfidenceTier.medium;
     } else {
       tier = ConfidenceTier.low;
@@ -223,11 +364,18 @@ class ClipFoodIndex {
     };
 
     final rawSummary = isLikelyNotFood
-        ? 'ikke mad (${(notFoodProb * 100).round()}%)'
+        ? 'ikke mad (${(notFoodFocusMax * 100).round()}%)'
         : candidates
             .take(2)
             .map((c) => '${c.food.nameDa} (${c.confidencePercent}%)')
             .join(' · ');
+
+    // Keep detectedPlateItems only if we actually found >=2 distinct items on the plate
+    final dedupPlate = <DetectedPlateItem>[];
+    final plateSeen = <String>{};
+    for (final p in detectedPlateItems) {
+      if (plateSeen.add(p.food.id)) dedupPlate.add(p);
+    }
 
     return FoodScanEstimate(
       selectedFood: selected,
@@ -241,11 +389,13 @@ class ClipFoodIndex {
       estimatedGrams: selected.defaultPortionG,
       estimatedMacros: selected.macrosForGrams(selected.defaultPortionG),
       uncertaintyPercent: baseUncertainty,
-      queryEmbedding: normalizedQuery,
+      queryEmbedding: focusEmb,
       matchedFromPersonalMemory: matchedFromPersonalMemory,
       rawNeuralSummary: rawSummary,
       usedNeuralTflite: true,
       isLikelyNotFood: isLikelyNotFood,
+      detectedPlateItems: dedupPlate.length >= 2 ? dedupPlate : const [],
+      activeEngineLabel: activeEngineLabel,
     );
   }
 
@@ -336,6 +486,38 @@ class ClipFoodIndex {
     return engine.buildQuestionsFor(
       food: food,
       confidenceTier: confidenceTier,
+    );
+  }
+}
+
+/// One detected food item on a multi-item plate (from Stage-1 NanoDet + Stage-2 MobileCLIP2
+/// or added manually via "+ Tilføj tilbehør").
+class DetectedPlateItem {
+  const DetectedPlateItem({
+    required this.food,
+    required this.grams,
+    required this.confidence,
+    this.selected = true,
+  });
+
+  final FoodItem food;
+  final double grams;
+  final double confidence;
+  final bool selected;
+
+  NutritionMacros get macros => food.macrosForGrams(grams);
+
+  DetectedPlateItem copyWith({
+    FoodItem? food,
+    double? grams,
+    double? confidence,
+    bool? selected,
+  }) {
+    return DetectedPlateItem(
+      food: food ?? this.food,
+      grams: grams ?? this.grams,
+      confidence: confidence ?? this.confidence,
+      selected: selected ?? this.selected,
     );
   }
 }

@@ -4,24 +4,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:kit_ui/kit_ui.dart';
 
+import '../../../core/domain/clip_food_index.dart';
 import '../../../core/domain/local_food_ai_engine.dart';
 import '../../../core/domain/local_food_library.dart';
 import '../../../core/domain/nutrition_models.dart';
 import '../../../core/services/local_food_ai_service.dart';
 import '../../../core/state/app_state_controller.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/nutrition_formatters.dart';
+import '../widgets/barcode_scanner_view.dart';
+import '../widgets/scan_result_card.dart';
 import '../widgets/scanner_library_view.dart';
 
-enum ScannerMode { ai, ocr, library }
+enum ScannerMode { ai, barcode, ocr, library }
 
 /// Flagship 100% on-device Local AI Food Scanner with:
-/// - Camera/gallery capture + offline sample plate runner
-/// - Honest confidence calibration & photo-quality coaching
-/// - Top-3 visual candidate disambiguation
-/// - Interactive clarifying Q&A that live-updates calories & narrows uncertainty
-/// - Offline nutrition-label OCR & searchable food library
+/// - Two-Stage NanoDet-Plus + Apple MobileCLIP2-S0 (KKCL v3) multi-item & single-item AI
+/// - Live EAN-13 / UPC barcode camera scanner + Open Food Facts offline-first lookup
+/// - Interactive clarifying Q&A + live gram slider (`10 g – 800 g`)
+/// - Offline nutrition-label OCR & searchable 1,500+ DTU Frida 5.5 food library
 class ScannerScreen extends ConsumerStatefulWidget {
   const ScannerScreen({
     super.key,
@@ -173,6 +174,83 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
     widget.onMealLogged();
   }
 
+  Future<void> _logPlateItems(List<DetectedPlateItem> items) async {
+    if (items.isEmpty) return;
+    final state = ref.read(appStateProvider);
+    final controller = ref.read(appStateProvider.notifier);
+    final l10n = AppLocalizations.of(context)!;
+    final loggedIds = <String>[];
+
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final id = 'meal_${DateTime.now().microsecondsSinceEpoch}_$i';
+      final entry = MealLogEntry(
+        id: id,
+        date: state.selectedDate,
+        slot: _selectedSlot,
+        foodId: item.food.id,
+        titleDa: item.food.nameDa,
+        titleEn: item.food.nameEn,
+        grams: item.grams,
+        macros: item.macros,
+        loggedAtUtc: DateTime.now().toUtc(),
+        source: MealLogSource.aiScan,
+        aiConfidence: item.confidence,
+      );
+      await controller.addMeal(entry);
+      loggedIds.add(id);
+    }
+
+    if (!mounted) return;
+    setState(() => _activeEstimate = null);
+    NutritionFormatters.showUndoSnackBar(
+      context,
+      message: '${l10n.mealLoggedUndo}: ${items.length} varer',
+      undoLabel: l10n.undoAction,
+      onUndo: () async {
+        for (final id in loggedIds) {
+          await controller.deleteMeal(id);
+        }
+      },
+    );
+    widget.onMealLogged();
+  }
+
+  Future<void> _logBarcodeFood(
+    FoodItem item,
+    double grams, {
+    String? brand,
+  }) async {
+    final state = ref.read(appStateProvider);
+    final controller = ref.read(appStateProvider.notifier);
+    final l10n = AppLocalizations.of(context)!;
+    final macros = item.macrosForGrams(grams);
+    final suffix = (brand != null && brand.isNotEmpty) ? ' ($brand)' : '';
+
+    final entry = MealLogEntry(
+      id: 'meal_${DateTime.now().microsecondsSinceEpoch}',
+      date: state.selectedDate,
+      slot: _selectedSlot,
+      foodId: item.id,
+      titleDa: '${item.nameDa}$suffix',
+      titleEn: '${item.nameEn}$suffix',
+      grams: grams,
+      macros: macros,
+      loggedAtUtc: DateTime.now().toUtc(),
+      source: MealLogSource.barcode,
+    );
+
+    await controller.addMeal(entry);
+    if (!mounted) return;
+    NutritionFormatters.showUndoSnackBar(
+      context,
+      message: '${l10n.mealLoggedUndo}: ${entry.localizedTitle(state.localeCode)}',
+      undoLabel: l10n.undoAction,
+      onUndo: () => controller.deleteMeal(entry.id),
+    );
+    widget.onMealLogged();
+  }
+
   Future<void> _logFoodFromLibrary(FoodItem item) async {
     final state = ref.read(appStateProvider);
     final controller = ref.read(appStateProvider.notifier);
@@ -257,7 +335,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 3-mode selector (AI / Nutrition label OCR / Library)
+              // 4-mode selector (AI / Barcode / Nutrition label OCR / Library)
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -269,6 +347,16 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
                       label: Text(l10n.scanModeAi),
                       selected: _mode == ScannerMode.ai,
                       onSelected: (_) => setState(() => _mode = ScannerMode.ai),
+                    ),
+                  ),
+                  Semantics(
+                    identifier: 'scan_mode_barcode',
+                    button: true,
+                    child: ChoiceChip(
+                      label: Text(l10n.scanModeBarcode),
+                      selected: _mode == ScannerMode.barcode,
+                      onSelected: (_) =>
+                          setState(() => _mode = ScannerMode.barcode),
                     ),
                   ),
                   Semantics(
@@ -312,6 +400,14 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
 
               if (_mode == ScannerMode.ai)
                 _buildAiSection(context, l10n, state, tokens, scheme)
+              else if (_mode == ScannerMode.barcode)
+                BarcodeScannerView(
+                  service: ref.read(openFoodFactsServiceProvider),
+                  localeCode: state.localeCode,
+                  useKilojoules: state.useKilojoules,
+                  useOunces: state.useOunces,
+                  onLogFood: _logBarcodeFood,
+                )
               else if (_mode == ScannerMode.ocr)
                 _buildOcrSection(context, l10n, state, tokens, scheme)
               else
@@ -331,7 +427,6 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
     ColorScheme scheme,
   ) {
     final aiService = ref.read(localFoodAiServiceProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final est = _activeEstimate;
 
     return Column(
@@ -456,7 +551,6 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         if (est != null) ...[
           const SizedBox(height: 20),
 
-          // Non-food guard banner
           if (est.isLikelyNotFood) ...[
             AppDisclaimerBanner(
               icon: Icons.no_food_outlined,
@@ -465,7 +559,6 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
             const SizedBox(height: 12),
           ],
 
-          // Photo quality coaching banner when lighting/focus is poor
           if (est.qualityReport.hasWarning) ...[
             AppDisclaimerBanner(
               icon: Icons.wb_incandescent_outlined,
@@ -479,303 +572,30 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
             const SizedBox(height: 12),
           ],
 
-          // Active Local AI Estimate + Uncertainty Compass Card
-          Material(
-            color: tokens.surfacePrimary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: est.confidenceTier == ConfidenceTier.high
-                    ? scheme.primary
-                    : (isDark
-                        ? KaloriKompasTheme.warmAmberDark
-                        : KaloriKompasTheme.warmAmberLight),
-                width: 1.5,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.all(18),
-              child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_capturedPhotoBytes != null) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.memory(
-                      _capturedPhotoBytes!,
-                      height: 160,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Icon(
-                      est.confidenceTier == ConfidenceTier.high
-                          ? Icons.verified_outlined
-                          : Icons.help_outline_rounded,
-                      size: 18,
-                      color: est.confidenceTier == ConfidenceTier.high
-                          ? scheme.primary
-                          : (isDark
-                              ? KaloriKompasTheme.warmAmberDark
-                              : KaloriKompasTheme.warmAmberLight),
-                    ),
-                    Text(
-                      switch (est.confidenceTier) {
-                        ConfidenceTier.high => l10n.confidenceHigh,
-                        ConfidenceTier.medium => l10n.confidenceMedium,
-                        ConfidenceTier.low => l10n.confidenceLow,
-                      },
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                if (est.matchedFromPersonalMemory) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.memoryMatchBadge,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.primary,
-                    ),
-                  ),
-                ],
-                if (est.rawNeuralSummary.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '${l10n.neuralDetectedPrefix}: ${est.rawNeuralSummary}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: tokens.inkSecondary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Text(
-                  est.selectedFood.localizedName(state.localeCode),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${l10n.localAiEstimateBadge} · ${NutritionFormatters.formatMass(est.estimatedGrams, useOunces: state.useOunces)}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: tokens.inkSecondary,
-                    fontFeatures: NutritionFormatters.tabular,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      NutritionFormatters.formatEnergy(
-                        est.estimatedMacros.kcal,
-                        useKilojoules: state.useKilojoules,
-                      ),
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.primary,
-                        fontFeatures: NutritionFormatters.tabular,
-                      ),
-                    ),
-                    Text(
-                      '(${NutritionFormatters.formatEnergyNumber(est.minKcalRange.toDouble(), useKilojoules: state.useKilojoules)}–${NutritionFormatters.formatEnergy(est.maxKcalRange.toDouble(), useKilojoules: state.useKilojoules)} · ±${est.uncertaintyPercent}%)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: tokens.inkSecondary,
-                        fontFeatures: NutritionFormatters.tabular,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 6,
-                  children: [
-                    Text(
-                      '${l10n.macroProtein}: ${est.estimatedMacros.proteinG.round()} g',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: NutritionFormatters.tabular,
-                      ),
-                    ),
-                    Text(
-                      '${l10n.macroCarbs}: ${est.estimatedMacros.carbsG.round()} g',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: NutritionFormatters.tabular,
-                      ),
-                    ),
-                    Text(
-                      '${l10n.macroFat}: ${est.estimatedMacros.fatG.round()} g',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: NutritionFormatters.tabular,
-                      ),
-                    ),
-                  ],
-                ),
-
-                // Candidate disambiguation when multiple foods are plausible
-                if (est.candidates.length > 1) ...[
-                  const Divider(height: 24),
-                  Text(
-                    l10n.candidatesTitle,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: est.candidates.map((cand) {
-                      final isSelected = cand.food.id == est.selectedFood.id;
-                      return ChoiceChip(
-                        label: Text(
-                          '${cand.food.localizedName(state.localeCode)} (${cand.confidencePercent}%)',
-                        ),
-                        selected: isSelected,
-                        onSelected: (_) {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            _activeEstimate = aiService.engine.selectCandidate(
-                              est,
-                              cand.food,
-                            );
-                          });
-                        },
-                      );
-                    }).toList(),
-                  ),
-                ],
-
-                // Guided Clarifying Questions (live-updating kcal & narrowing uncertainty)
-                if (est.questions.isNotEmpty) ...[
-                  const Divider(height: 24),
-                  Text(
-                    l10n.clarifyingTitle,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    l10n.clarifyingSubtitle,
-                    style: TextStyle(fontSize: 13, color: tokens.inkSecondary),
-                  ),
-                  const SizedBox(height: 12),
-                  for (final q in est.questions) ...[
-                    Text(
-                      q.localizedPrompt(state.localeCode),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      q.localizedWhy(state.localeCode),
-                      style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: q.options.map((opt) {
-                        final chosen = est.answers[q.id] == opt.id;
-                        return Semantics(
-                          identifier: 'qa_${q.id}_${opt.id}',
-                          button: true,
-                          selected: chosen,
-                          child: ChoiceChip(
-                            label: Text(
-                              '${opt.localizedLabel(state.localeCode)} · ${opt.localizedHint(state.localeCode)}',
-                            ),
-                            selected: chosen,
-                            onSelected: (_) {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                _activeEstimate = aiService.engine.applyAnswer(
-                                  est,
-                                  questionId: q.id,
-                                  optionId: opt.id,
-                                );
-                              });
-                            },
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                ],
-
-                // Local memory toggle
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    l10n.rememberMealToggle,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    l10n.rememberMealSubtitle,
-                    style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
-                  ),
-                  value: _rememberLocally,
-                  onChanged: (v) => setState(() => _rememberLocally = v),
-                ),
-
-                const SizedBox(height: 12),
-                Semantics(
-                  identifier: 'scan_log_meal_cta',
-                  button: true,
-                  child: AppPrimaryButton(
-                    label: l10n.logMealPrimary,
-                    onPressed: _logActiveEstimate,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 44),
-                    ),
-                    onPressed: () => setState(() => _mode = ScannerMode.library),
-                    child: Text(l10n.switchToSearch),
-                  ),
-                ),
-              ],
-            ),
-            ),
+          ScanResultCard(
+            estimate: est,
+            capturedPhotoBytes: _capturedPhotoBytes,
+            localeCode: state.localeCode,
+            useKilojoules: state.useKilojoules,
+            useOunces: state.useOunces,
+            rememberLocally: _rememberLocally,
+            onRememberChanged: (v) => setState(() => _rememberLocally = v),
+            onSelectCandidate: (food) => setState(() {
+              _activeEstimate = aiService.engine.selectCandidate(est, food);
+            }),
+            onApplyAnswer: (qId, optId) => setState(() {
+              _activeEstimate = aiService.engine.applyAnswer(
+                est,
+                questionId: qId,
+                optionId: optId,
+              );
+            }),
+            onUpdateGrams: (grams) => setState(() {
+              _activeEstimate = aiService.engine.updateGrams(est, grams);
+            }),
+            onLogSingle: _logActiveEstimate,
+            onLogPlateItems: _logPlateItems,
+            onSwitchToSearch: () => setState(() => _mode = ScannerMode.library),
           ),
         ],
       ],

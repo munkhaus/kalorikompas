@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:kit_vision_index/kit_vision_index.dart';
 
+import 'clip_food_index.dart';
 import 'local_food_library.dart';
 import 'nutrition_models.dart';
 
@@ -125,6 +126,8 @@ class FoodScanEstimate {
     this.rawNeuralSummary = '',
     this.usedNeuralTflite = false,
     this.isLikelyNotFood = false,
+    this.detectedPlateItems = const [],
+    this.activeEngineLabel = '',
   });
 
   final FoodItem selectedFood;
@@ -143,6 +146,8 @@ class FoodScanEstimate {
   final String rawNeuralSummary;
   final bool usedNeuralTflite;
   final bool isLikelyNotFood;
+  final List<DetectedPlateItem> detectedPlateItems;
+  final String activeEngineLabel;
 
   bool get needsGuidance =>
       confidenceTier != ConfidenceTier.high ||
@@ -588,6 +593,56 @@ class LocalFoodAiEngine {
       rawNeuralSummary: current.rawNeuralSummary,
       usedNeuralTflite: current.usedNeuralTflite,
       isLikelyNotFood: false,
+      detectedPlateItems: current.detectedPlateItems,
+      activeEngineLabel: current.activeEngineLabel,
+    );
+  }
+
+  /// Live-updates portion grams (e.g., from the portion slider) while preserving
+  /// any extra oil/sauce calories from answered clarifying questions.
+  FoodScanEstimate updateGrams(FoodScanEstimate current, double grams) {
+    final clampedGrams = grams.clamp(10.0, 2000.0);
+    var extraKcal = 0.0;
+    var extraP = 0.0;
+    var extraC = 0.0;
+    var extraF = 0.0;
+    for (final q in current.questions) {
+      final chosenId = current.answers[q.id];
+      if (chosenId == null) continue;
+      final opt = q.options.where((o) => o.id == chosenId).firstOrNull;
+      if (opt == null) continue;
+      extraKcal += opt.deltaKcal;
+      extraP += opt.deltaProteinG;
+      extraC += opt.deltaCarbsG;
+      extraF += opt.deltaFatG;
+    }
+    final baseMacros = current.selectedFood.macrosForGrams(clampedGrams);
+    final combined = NutritionMacros.sanitized(
+      kcal: baseMacros.kcal + extraKcal,
+      proteinG: baseMacros.proteinG + extraP,
+      carbsG: baseMacros.carbsG + extraC,
+      fatG: baseMacros.fatG + extraF,
+      fiberG: baseMacros.fiberG,
+    );
+    return FoodScanEstimate(
+      selectedFood: current.selectedFood,
+      candidates: current.candidates,
+      confidenceTier: current.confidenceTier,
+      topSimilarity: current.topSimilarity,
+      marginOverSecond: current.marginOverSecond,
+      qualityReport: current.qualityReport,
+      questions: current.questions,
+      answers: current.answers,
+      estimatedGrams: clampedGrams,
+      estimatedMacros: combined,
+      uncertaintyPercent: current.uncertaintyPercent,
+      queryEmbedding: current.queryEmbedding,
+      matchedFromPersonalMemory: current.matchedFromPersonalMemory,
+      rawNeuralSummary: current.rawNeuralSummary,
+      usedNeuralTflite: current.usedNeuralTflite,
+      isLikelyNotFood: current.isLikelyNotFood,
+      detectedPlateItems: current.detectedPlateItems,
+      activeEngineLabel: current.activeEngineLabel,
     );
   }
 
@@ -656,6 +711,8 @@ class LocalFoodAiEngine {
       rawNeuralSummary: current.rawNeuralSummary,
       usedNeuralTflite: current.usedNeuralTflite,
       isLikelyNotFood: current.isLikelyNotFood,
+      detectedPlateItems: current.detectedPlateItems,
+      activeEngineLabel: current.activeEngineLabel,
     );
   }
 

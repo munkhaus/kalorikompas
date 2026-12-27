@@ -8,6 +8,7 @@ import '../domain/local_food_ai_engine.dart';
 import '../domain/local_food_library.dart';
 import '../domain/nutrition_models.dart';
 import 'mobileclip_food_classifier.dart';
+import 'nanodet_food_detector.dart';
 
 /// Sample plate presets for instant offline scanner demos & automated tests.
 enum SamplePlatePreset {
@@ -20,22 +21,27 @@ enum SamplePlatePreset {
   darkBlurryPlate,
 }
 
-/// On-device image decoding, EXIF orientation baking + privacy stripping,
-/// Apple MobileCLIP-S0 FP16 Zero-Shot Vision-Language classification across 67 classes,
-/// and PersonalVisualMemoryIndex learning. 100% local on-device, zero cloud calls.
+/// On-device Two-Stage AI food scanner:
+/// 1. Stage 1: Apache-2.0 NanoDet-Plus-M-416 locates food/dish bounding boxes on messy tables.
+/// 2. Stage 2: Apple MobileCLIP2-S0 WFP16 + KKCL v3 Dual-Layer Visual+Text Trained Index
+///    classifies detected regions + 4-crop saliency pool across 128 everyday foods + 7 non-food anchors.
+/// 100% local on-device, zero cloud calls.
 class LocalFoodAiService {
   LocalFoodAiService({
     LocalFoodAiEngine? engine,
     MobileClipFoodClassifier? classifier,
+    NanoDetFoodDetector? detector,
   })  : engine = engine ?? LocalFoodAiEngine(),
-        classifier = classifier ?? MobileClipFoodClassifier();
+        classifier = classifier ?? MobileClipFoodClassifier(),
+        detector = detector ?? NanoDetFoodDetector();
 
   final LocalFoodAiEngine engine;
   final MobileClipFoodClassifier classifier;
+  final NanoDetFoodDetector detector;
 
-  /// Decodes photo, bakes EXIF orientation BEFORE cropping/inference (critical for
-  /// upright Android camera photos), runs real on-device MobileCLIP-S0 FP16 ONNX,
-  /// and matches against the 67-class binary food index + PersonalVisualMemoryIndex.
+  /// Decodes photo, bakes EXIF orientation BEFORE cropping/inference, runs Stage-1
+  /// NanoDet food/dish localization + Stage-2 MobileCLIP2-S0 dual-layer classification,
+  /// and extracts multi-item plate items when 2+ distinct foods appear on the table.
   Future<FoodScanEstimate> analyzeImageBytes(Uint8List rawBytes) async {
     final decoded = img.decodeImage(rawBytes);
     if (decoded == null) {
@@ -50,7 +56,7 @@ class LocalFoodAiService {
       );
     }
 
-    // Bake EXIF orientation first so portrait camera photos are upright for MobileCLIP!
+    // Bake EXIF orientation first so portrait camera photos are upright for ONNX!
     final oriented = img.bakeOrientation(decoded);
 
     // Compute lightweight 64x64 RGB grid for lighting/sharpness quality coaching.
@@ -76,22 +82,49 @@ class LocalFoodAiService {
       height: 64,
     );
 
-    // Run REAL on-device MobileCLIP-S0 FP16 ONNX vision encoder + 67-class food index.
-    final clip = await classifier.embedImage(oriented);
+    // Stage 1: Locate individual food/dish boxes on cluttered tables & tablecloths.
+    final boxes = await detector.detectFoodBoxes(oriented);
+
+    // Stage 2: Run MobileCLIP2-S0 4-crop saliency batch AND Stage-1 region boxes.
+    final clip = await classifier.embedMultiCrop(oriented);
     if (clip != null) {
-      return clip.index.classifyEmbedding(
+      final combinedEmbeddings = List<List<double>>.from(clip.embeddings);
+      final plateItems = <DetectedPlateItem>[];
+      final seenPlateIds = <String>{};
+
+      if (boxes.isNotEmpty) {
+        final regionClip = await classifier.embedRegions(oriented, boxes);
+        if (regionClip != null) {
+          for (final emb in regionClip.embeddings) {
+            combinedEmbeddings.add(emb);
+            final item = clip.index.classifyRegionBox(emb);
+            if (item != null && seenPlateIds.add(item.food.id)) {
+              plateItems.add(item);
+            }
+          }
+        }
+      }
+
+      final engineLabel = boxes.isNotEmpty
+          ? 'Two-Stage NanoDet + MobileCLIP2-S0'
+          : 'MobileCLIP2-S0 (4-crop)';
+
+      return clip.index.classifyMultiCropEmbeddings(
         engine: engine,
-        imageEmbedding: clip.embedding,
+        cropEmbeddings: combinedEmbeddings,
         qualityReport: visual.quality,
+        detectedPlateItems: plateItems.length >= 2 ? plateItems : const [],
+        activeEngineLabel: engineLabel,
       );
     }
 
     // Headless test fallback when native ONNX Runtime isn't present:
-    // keep confidence honestly low unless matched in personal memory.
+    // keep confidence honestly low and surface any runtime error transparently.
     final fallback = engine.analyzeEmbedding(
       queryEmbedding: visual.embedding,
       qualityReport: visual.quality,
     );
+    final err = classifier.lastError;
     return FoodScanEstimate(
       selectedFood: fallback.selectedFood,
       candidates: fallback.candidates,
@@ -109,7 +142,9 @@ class LocalFoodAiService {
       uncertaintyPercent: 34,
       queryEmbedding: fallback.queryEmbedding,
       matchedFromPersonalMemory: fallback.matchedFromPersonalMemory,
+      rawNeuralSummary: err == null ? '' : 'Fallback ($err)',
       usedNeuralTflite: false,
+      activeEngineLabel: 'Offline Fallback',
     );
   }
 

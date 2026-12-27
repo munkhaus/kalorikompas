@@ -9,6 +9,8 @@ import '../domain/analytics_engine.dart';
 import '../domain/local_food_library.dart';
 import '../domain/nutrition_models.dart';
 import '../services/local_food_ai_service.dart';
+import '../services/local_vlm_service.dart';
+import '../services/open_food_facts_service.dart';
 
 class AppState {
   const AppState({
@@ -287,6 +289,14 @@ final localDiaryRepositoryProvider = Provider<LocalDiaryRepository>((ref) {
 
 final localFoodAiServiceProvider = Provider<LocalFoodAiService>((ref) {
   return LocalFoodAiService();
+});
+
+final openFoodFactsServiceProvider = Provider<OpenFoodFactsService>((ref) {
+  return OpenFoodFactsService();
+});
+
+final localVlmServiceProvider = Provider<LocalVlmService>((ref) {
+  return LocalVlmService();
 });
 
 final appStateProvider =

@@ -171,5 +171,27 @@
   "cancelAction": "Annuller",
   "confirmAction": "Bekræft",
   "saveAction": "Gem",
-  "deleteAction": "Slet"
+  "deleteAction": "Slet",
+
+  "scanModeBarcode": "Stregkode",
+  "barcodeTitle": "Scan stregkode (EAN-13 / UPC)",
+  "barcodeSubtitle": "Slår op i offline fødevarebibliotek og Open Food Facts — eksakte næringsværdier fra pakken.",
+  "barcodeStartCamera": "Start stregkodekamera",
+  "barcodeStopCamera": "Stop kamera",
+  "barcodeManualHint": "Eller indtast EAN-13 (fx 5701234567890)",
+  "barcodeLookupBtn": "Slå op",
+  "barcodeOfflineBadge": "Offline bibliotek",
+  "barcodeOnlineBadge": "Open Food Facts",
+  "plateItemsTitle": "Flere varer på tallerkenen",
+  "plateItemsSubtitle": "Justér gram pr. vare eller tilføj ekstra tilbehør.",
+  "addSideItemAction": "+ Tilføj tilbehør",
+  "logAllPlateItems": "Log hele måltidet",
+  "gramSliderLabel": "Mængde",
+  "libraryCatalogCount": "fødevarer (inkl. DTU Frida 5.5)",
+  "settingsAiEngineTitle": "Lokal AI-motor (Dual-Engine)",
+  "settingsAiEngineFast": "Hurtig Two-Stage (NanoDet + MobileCLIP2-S0)",
+  "settingsAiEngineFastNote": "100% offline i appen (<0,5 s) · 128 madklasser + 1.381 DTU Frida-fødevarer.",
+  "settingsAiEngineVlm": "Dyb Lokal VLM (Gemma 3n E2B · Wi-Fi pakke)",
+  "settingsAiEngineVlmNote": "Valgfri stor lokal model til komplekse måltider. Falder automatisk tilbage til Hurtig Two-Stage indtil hentet.",
+  "settingsDataAttribution": "Ernæringsdata: DTU Fødevareinstituttet Frida 5.5 (CC BY 4.0) og Open Food Facts (ODbL)."
 }

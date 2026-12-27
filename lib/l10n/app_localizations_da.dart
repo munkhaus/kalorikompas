@@ -533,4 +533,74 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get deleteAction => 'Slet';
+
+  @override
+  String get scanModeBarcode => 'Stregkode';
+
+  @override
+  String get barcodeTitle => 'Scan stregkode (EAN-13 / UPC)';
+
+  @override
+  String get barcodeSubtitle =>
+      'Slår op i offline fødevarebibliotek og Open Food Facts — eksakte næringsværdier fra pakken.';
+
+  @override
+  String get barcodeStartCamera => 'Start stregkodekamera';
+
+  @override
+  String get barcodeStopCamera => 'Stop kamera';
+
+  @override
+  String get barcodeManualHint => 'Eller indtast EAN-13 (fx 5701234567890)';
+
+  @override
+  String get barcodeLookupBtn => 'Slå op';
+
+  @override
+  String get barcodeOfflineBadge => 'Offline bibliotek';
+
+  @override
+  String get barcodeOnlineBadge => 'Open Food Facts';
+
+  @override
+  String get plateItemsTitle => 'Flere varer på tallerkenen';
+
+  @override
+  String get plateItemsSubtitle =>
+      'Justér gram pr. vare eller tilføj ekstra tilbehør.';
+
+  @override
+  String get addSideItemAction => '+ Tilføj tilbehør';
+
+  @override
+  String get logAllPlateItems => 'Log hele måltidet';
+
+  @override
+  String get gramSliderLabel => 'Mængde';
+
+  @override
+  String get libraryCatalogCount => 'fødevarer (inkl. DTU Frida 5.5)';
+
+  @override
+  String get settingsAiEngineTitle => 'Lokal AI-motor (Dual-Engine)';
+
+  @override
+  String get settingsAiEngineFast =>
+      'Hurtig Two-Stage (NanoDet + MobileCLIP2-S0)';
+
+  @override
+  String get settingsAiEngineFastNote =>
+      '100% offline i appen (<0,5 s) · 128 madklasser + 1.381 DTU Frida-fødevarer.';
+
+  @override
+  String get settingsAiEngineVlm =>
+      'Dyb Lokal VLM (Gemma 3n E2B · Wi-Fi pakke)';
+
+  @override
+  String get settingsAiEngineVlmNote =>
+      'Valgfri stor lokal model til komplekse måltider. Falder automatisk tilbage til Hurtig Two-Stage indtil hentet.';
+
+  @override
+  String get settingsDataAttribution =>
+      'Ernæringsdata: DTU Fødevareinstituttet Frida 5.5 (CC BY 4.0) og Open Food Facts (ODbL).';
 }
