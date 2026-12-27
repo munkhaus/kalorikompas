@@ -583,12 +583,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAiEngineTitle => 'Local AI engine (Dual-Engine)';
 
   @override
-  String get settingsAiEngineFast =>
-      'Fast Two-Stage (NanoDet + MobileCLIP2-S0)';
+  String get settingsAiEngineFast => 'Two-Stage (FoodSeg103 + MobileCLIP2-S2)';
 
   @override
   String get settingsAiEngineFastNote =>
-      '100% offline in app (<0.5s) · 128 food classes + 1,381 DTU Frida foods.';
+      '100% offline in app (0 extra downloads) · 104-class food detector + 35M MobileCLIP2-S2 + 1,381 DTU Frida foods.';
 
   @override
   String get settingsAiEngineVlm =>

@@ -1,7 +1,7 @@
 name: kalorikompas
-description: KaloriKompas — Privacy-first general-purpose Flutter calorie counter with Dual-Engine on-device AI (Two-Stage NanoDet + trained MobileCLIP2-S0 + optional local VLM), DTU Frida 5.5 Danish database, live EAN barcode scanner, calendar & statistics.
+description: KaloriKompas — Privacy-first general-purpose Flutter calorie counter with 100% bundled Two-Stage AI (FoodSeg103 104-class detector + trained 35M MobileCLIP2-S2 KKCL v4), DTU Frida 5.5 Danish database, live EAN barcode scanner, calendar & statistics.
 publish_to: 'none'
-version: 2.1.0+7
+version: 3.0.0+8
 
 environment:
   sdk: '>=3.7.0 <4.0.0'
@@ -39,8 +39,8 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
-    - assets/models/mobileclip2_s0_vision_fp16.onnx
-    - assets/models/nanodet_food_detector_fp16.onnx
+    - assets/models/mobileclip2_s2_vision_fp16.onnx
+    - assets/models/foodseg103_detector_fp16.onnx
     - assets/models/food_clip_index.bin
     - assets/data/dtu_frida_5_5.json
     - assets/data/visual_food_catalog.json

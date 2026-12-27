@@ -6,18 +6,18 @@ import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 import 'package:image/image.dart' as img;
 
 import '../domain/clip_food_index.dart';
-import 'nanodet_food_detector.dart';
+import 'foodseg_food_detector.dart';
 
-/// Real 100% on-device Apple MobileCLIP2-S0 WFP16 vision encoder running via ONNX Runtime
-/// with **Two-Stage NanoDet Region Cropping + 4-Crop Multi-Scale + Foreground Saliency**:
-/// - Stage-1 boxes: exact NanoDet-Plus-M-416 food/dish bounding boxes (+12% margin)
+/// Real 100% on-device Apple MobileCLIP2-S2 WFP16 vision encoder (35M params) running via ONNX Runtime
+/// with **Two-Stage FoodSeg103 Region Cropping + 4-Crop Multi-Scale + Foreground Saliency**:
+/// - Stage-1 boxes: exact 104-class FoodSeg103 food bounding boxes (+12% margin)
 /// - Crop 0: Full center square (`100%`) — large plates & close-ups
 /// - Crop 1: Plate-focused zoom (`68%`) — strips away tablecloth & dining table
 /// - Crop 2: Tight center zoom (`46%`) — isolates small fruit/portions on big plates
 /// - Crop 3: Foreground-saliency zoom (`52%`) — tracks off-center food via border contrast
 class MobileClipFoodClassifier {
   static const String modelAsset =
-      'assets/models/mobileclip2_s0_vision_fp16.onnx';
+      'assets/models/mobileclip2_s2_vision_fp16.onnx';
   static const String indexAsset = 'assets/models/food_clip_index.bin';
   static const int inputSize = 256;
   static const int cropCount = 4;

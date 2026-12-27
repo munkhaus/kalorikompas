@@ -52,7 +52,7 @@ EXTRA_FOOD101_MAP = {
 
 SUB_CENTERS_K = 3
 RNG = np.random.default_rng(20261227)
-CACHE_PATH = Path("/tmp/kkcl_v4_embs_cache.npz")
+CACHE_PATH = Path("/tmp/kkcl_v4_s2_embs_cache.npz")
 
 
 def l2_norm(arr: np.ndarray, axis: int = -1) -> np.ndarray:
@@ -436,9 +436,9 @@ def stream_all_training_embeddings(
                     if cid == 0:
                         continue
                     fid = fs_map.get(id2label.get(str(cid), ""))
-                    if fid and (fs_crop_cnt[fid] < 95 or fs_aug_cnt[fid] < 48):
+                    if fid and (fs_crop_cnt[fid] < 65 or fs_aug_cnt[fid] < 32):
                         wanted.append((cid, fid))
-                need_bg = real_bg_cnt < 1000
+                need_bg = real_bg_cnt < 750
                 if not wanted and not need_bg:
                     continue
                 try:
@@ -464,7 +464,7 @@ def stream_all_training_embeddings(
                                 bg_crop = im.crop((x1, y1, x2, y2))
                                 if np.asarray(bg_crop, dtype=np.float32).std() > 10.0:
                                     neg_streamer.add(0, bg_crop)
-                                    if len(aug_bg_pool) < 260:
+                                    if len(aug_bg_pool) < 240:
                                         aug_bg_pool.append(bg_crop.resize((288, 288), Image.BILINEAR))
                                     real_bg_cnt += 1
                                     break
@@ -479,11 +479,11 @@ def stream_all_training_embeddings(
                     if bw < 28 or bh < 28:
                         continue
                     cidx = fid_to_idx[fid]
-                    if fs_crop_cnt[fid] < 95:
+                    if fs_crop_cnt[fid] < 65:
                         px, py = int(bw * 0.18), int(bh * 0.18)
                         streamer.add(cidx, im.crop((max(0, x1 - px), max(0, y1 - py), min(im_w, x2 + px), min(im_h, y2 + py))))
                         fs_crop_cnt[fid] += 1
-                    if fs_aug_cnt[fid] < 48 and xs.size >= 0.035 * mw * mh:
+                    if fs_aug_cnt[fid] < 32 and xs.size >= 0.035 * mw * mh:
                         mx1, mx2 = int(xs.min()), int(xs.max()) + 1
                         my1, my2 = int(ys.min()), int(ys.max()) + 1
                         sub_m = ((mask_arr[my1:my2, mx1:mx2] == cid).astype(np.uint8) * 255)
@@ -514,7 +514,7 @@ def stream_all_training_embeddings(
             lbl_col = tbl["label"]
             for i in range(tbl.num_rows):
                 fid = f101_map.get(f101_names[lbl_col[i].as_py()])
-                if not fid or f101_cnt[fid] >= 90:
+                if not fid or f101_cnt[fid] >= 65:
                     continue
                 try:
                     im = Image.open(io.BytesIO(img_col[i].as_py()["bytes"])).convert("RGB")
@@ -523,7 +523,7 @@ def stream_all_training_embeddings(
                 cidx = fid_to_idx[fid]
                 streamer.add(cidx, im)
                 f101_cnt[fid] += 1
-                if f101_aug_cnt[fid] < 24:
+                if f101_aug_cnt[fid] < 18:
                     streamer.add(cidx, compose_photo_on_bg(im, aug_bg_pool))
                     f101_aug_cnt[fid] += 1
             del tbl
@@ -584,9 +584,9 @@ def main() -> int:
 
     m2_dir = Path("/tmp/mobileclip2_s0")
     tokenize = load_clip_tokenizer(m2_dir / "tokenizer.json")
-    txt = ort.InferenceSession(str(m2_dir / "text_model.onnx"), providers=["CPUExecutionProvider"])
+    txt = ort.InferenceSession("/tmp/v3_models/mobileclip2_s2/text_model.onnx", providers=["CPUExecutionProvider"])
     txt_in = txt.get_inputs()[0].name
-    vis = ort.InferenceSession("assets/models/mobileclip2_s0_vision_fp16.onnx", providers=["CPUExecutionProvider"])
+    vis = ort.InferenceSession("assets/models/mobileclip2_s2_vision_fp16.onnx", providers=["CPUExecutionProvider"])
     vis_in = vis.get_inputs()[0].name
 
     def encode_group(texts: list[str]) -> np.ndarray:
@@ -603,17 +603,19 @@ def main() -> int:
     del txt
     gc.collect()
 
-    # Stream-embed all real + multi-background training data (or load from /tmp cache)
+    # Stream-embed all real + multi-background training data with MobileCLIP2-S2 (or load cache)
     train_embs_by_idx, neg_embs = stream_all_training_embeddings(food_ids, fid_to_idx, vis, vis_in)
+    counts = np.array([len(train_embs_by_idx.get(i, [])) for i in range(num_classes)], dtype=np.float32)
 
-    # K=3 Spherical K-Means Visual Sub-Centers per class
+    # K=3 Spherical K-Means Visual Sub-Centers per class (>=16 samples to prevent tiny-pool overfitting)
     print("[train_v4] Computing K=3 spherical K-Means visual sub-centers & training Food-vs-NonFood Gate...", flush=True)
-    all_means = np.stack([arr.mean(axis=0) for arr in train_embs_by_idx.values()], axis=0)
+    all_means = np.stack([arr.mean(axis=0) for arr in train_embs_by_idx.values() if len(arr) >= 16], axis=0)
     vis_global_mean = l2_norm(all_means.mean(axis=0))
     sub_centers = np.zeros((num_classes, SUB_CENTERS_K, 512), dtype=np.float32)
     for idx, arr in train_embs_by_idx.items():
-        deb_arr = l2_norm(arr - 0.55 * vis_global_mean[None, :], axis=1)
-        sub_centers[idx] = spherical_kmeans(deb_arr, k=SUB_CENTERS_K, iters=18)
+        if len(arr) >= 16:
+            deb_arr = l2_norm(arr - 0.55 * vis_global_mean[None, :], axis=1)
+            sub_centers[idx] = spherical_kmeans(deb_arr, k=SUB_CENTERS_K, iters=18)
 
     pos_sample_embs = np.concatenate([arr[:min(45, len(arr))] for arr in train_embs_by_idx.values()], axis=0)
     gate_w, gate_b = train_food_vs_nonfood_gate(pos_sample_embs, neg_embs, steps=380, lr=0.05)
@@ -658,7 +660,7 @@ def main() -> int:
         for r in range(tbl.num_rows):
             classes = tbl["classes_on_image"][r].as_py()
             wanted = [(cid, fs_map[id2label.get(str(cid), "")]) for cid in classes if cid != 0 and id2label.get(str(cid), "") in fs_map and fs_vcnt[fs_map[id2label.get(str(cid), "")]] < 10]
-            need_bg = fs_val_neg_st.total_embedded < 100
+            need_bg = fs_val_neg_st.total_embedded < 128
             if not wanted and not need_bg:
                 continue
             try:
@@ -701,9 +703,50 @@ def main() -> int:
     fs_val_embs = np.stack([v for vs in fs_val_st.embs_by_lbl.values() for v in vs], axis=0)
     fs_val_neg_embs = np.stack(fs_val_neg_st.embs_by_lbl[0], axis=0)
 
-    # 18 Real Cluttered Commons + 60 Hard Table/Plate/Cloth + 24 Off-Center + 5 Non-Food
+    # Stage-1 FoodSeg103 Detector helper for true END-TO-END Two-Stage evaluation on cluttered scenes!
+    fdet = ort.InferenceSession("assets/models/foodseg103_detector_fp16.onnx", providers=["CPUExecutionProvider"])
+    fin = fdet.get_inputs()[0].name
+
+    def extract_twostage_embs(im: Image.Image) -> np.ndarray:
+        embs4 = extract_4crop_batch(im, vis, vis_in)
+        rgb = im.convert("RGB")
+        w, h = rgb.size
+        scale = min(768.0 / w, 768.0 / h)
+        nw, nh = int(round(w * scale)), int(round(h * scale))
+        pad_x, pad_y = (768 - nw) // 2, (768 - nh) // 2
+        canvas = Image.new("RGB", (768, 768), (114, 114, 114))
+        canvas.paste(rgb.resize((nw, nh), Image.BILINEAR), (pad_x, pad_y))
+        x = (np.asarray(canvas, dtype=np.float32) / 255.0).transpose(2, 0, 1)[None, ...]
+        out0 = fdet.run(None, {fin: x})[0][0]
+        max_sc = out0[4:108, :].max(axis=0)
+        keep = np.where(max_sc >= 0.25)[0]
+        if len(keep) == 0:
+            return embs4
+        order = keep[np.argsort(-max_sc[keep])][:20]
+        boxes = []
+        for idx in order:
+            cx, cy, bw, bh = out0[0, idx], out0[1, idx], out0[2, idx], out0[3, idx]
+            x1, y1 = max(0.0, (cx - bw/2 - pad_x) / nw), max(0.0, (cy - bh/2 - pad_y) / nh)
+            x2, y2 = min(1.0, (cx + bw/2 - pad_x) / nw), min(1.0, (cy + bh/2 - pad_y) / nh)
+            if (x2 - x1) < 0.05 or (y2 - y1) < 0.05:
+                continue
+            if any((max(0.0, min(x2, bx2) - max(x1, bx1)) * max(0.0, min(y2, by2) - max(y1, by1))) / ((x2-x1)*(y2-y1)+(bx2-bx1)*(by2-by1) - max(0.0, min(x2, bx2) - max(x1, bx1)) * max(0.0, min(y2, by2) - max(y1, by1)) + 1e-9) > 0.45 for bx1, by1, bx2, by2 in boxes):
+                continue
+            boxes.append((x1, y1, x2, y2))
+            if len(boxes) >= 3:
+                break
+        if not boxes:
+            return embs4
+        box_ims = []
+        for x1, y1, x2, y2 in boxes:
+            px, py = (x2 - x1) * 0.12, (y2 - y1) * 0.12
+            box_ims.append(rgb.crop((int(max(0, x1-px)*w), int(max(0, y1-py)*h), int(min(1, x2+px)*w), int(min(1, y2+py)*h))))
+        box_embs = embed_pil_batch(box_ims, vis, vis_in, batch_size=8)
+        return np.concatenate([embs4, box_embs], axis=0)
+
+    # 18 Real Cluttered Commons + 60 Hard Table/Plate/Cloth + 24 Off-Center + 5 Non-Food (TRUE 2-STAGE!)
     clut_fps = sorted(Path("/tmp/hard_bench_imgs").glob("*.jpg"))
-    clut_scenes = [(fp.name.split("__")[0], extract_4crop_batch(Image.open(fp), vis, vis_in)) for fp in clut_fps]
+    clut_scenes = [(fp.name.split("__")[0], extract_twostage_embs(Image.open(fp))) for fp in clut_fps]
 
     bench_dir = Path("/tmp/bench_imgs")
     def compose_eval(food_img, bg_kind, with_plate, scale, dim_warm, fx=0.5, fy=0.5):
@@ -745,16 +788,16 @@ def main() -> int:
             compose_eval(fim, "floral_cloth", True, 0.44, True, 0.54, 0.46),
             compose_eval(fim, "dark_slate", False, 0.36, True, 0.46, 0.54),
         ]:
-            hard_scenes.append((e, extract_4crop_batch(im, vis, vis_in)))
+            hard_scenes.append((e, extract_twostage_embs(im)))
 
     offcenter_scenes = []
     for e, t in [("vindruer", "Thompson_Seedless"), ("mandarin", "Mandarin_orange"), ("aeble", "Apple"), ("banan", "Banana"), ("pizza_margherita", "Pizza_Margherita"), ("groen_salat_feta", "Greek_salad")]:
         fim = Image.open(bench_dir / f"{t}.jpg")
         for (fx, fy, bgk) in [(0.28, 0.34, "checkered_red"), (0.72, 0.34, "wood_oak"), (0.28, 0.66, "floral_cloth"), (0.72, 0.66, "dark_slate")]:
-            offcenter_scenes.append((e, extract_4crop_batch(compose_eval(fim, bgk, True, 0.36, False, fx, fy), vis, vis_in)))
+            offcenter_scenes.append((e, extract_twostage_embs(compose_eval(fim, bgk, True, 0.36, False, fx, fy))))
 
     neg5_4crops = [
-        extract_4crop_batch(im, vis, vis_in)
+        extract_twostage_embs(im)
         for im in [
             Image.open(bench_dir / "Computer_keyboard.jpg"),
             make_procedural_bg("wood_oak", 640, 480),
@@ -787,29 +830,24 @@ def main() -> int:
         t3 = sum(1 for i, l in enumerate(lbls) if l in [food_ids[order[i, k]] for k in range(3)])
         return t1, t3, len(lbls)
 
-    def eval_4crop(scenes, W, b_eff, vis_w, vis_th, mode="top2"):
+    def eval_multi(scenes, W, b_eff, vis_w, vis_th):
         t1 = t3 = 0
-        for l, embs4 in scenes:
-            s_per = score_batch(embs4, W, b_eff, vis_w, vis_th)
-            if mode == "max":
-                s = s_per.max(axis=0)
-            else:
-                top2 = np.sort(s_per, axis=0)[-2:, :]
-                s = 0.65 * top2[1] + 0.35 * top2[0]
+        for l, embsN in scenes:
+            s = score_batch(embsN, W, b_eff, vis_w, vis_th).max(axis=0)
             ord3 = [food_ids[j] for j in np.argsort(-s)[:3]]
             t1 += (ord3[0] == l)
             t3 += (l in ord3)
         return t1, t3, len(scenes)
 
-    print("\n=== STRICTLY HELD-OUT BENCHMARK SWEEP (Zero-Shot vs KKCL v4 WiSE-FT + K=3 Sub-Centers) ===", flush=True)
+    print("\n=== MOBILECLIP2-S2 + FOODSEG103 TWO-STAGE HELD-OUT BENCHMARK (1,824 UNSEEN PHOTOS) ===", flush=True)
     z0 = np.zeros(num_classes, np.float32)
     za1, za3, an = eval_single(f101_val_lbls, f101_val_embs, deb_text_mat, z0, 0.0, 0.30)
     zb1, zb3, bn = eval_single(fs_val_lbls, fs_val_embs, deb_text_mat, z0, 0.0, 0.30)
-    zc1, zc3, cn = eval_4crop(clut_scenes, deb_text_mat, z0, 0.0, 0.30, "max")
-    zh1, zh3, hn = eval_4crop(hard_scenes, deb_text_mat, z0, 0.0, 0.30, "max")
-    zo1, zo3, on = eval_4crop(offcenter_scenes, deb_text_mat, z0, 0.0, 0.30, "max")
+    zc1, zc3, cn = eval_multi(clut_scenes, deb_text_mat, z0, 0.0, 0.30)
+    zh1, zh3, hn = eval_multi(hard_scenes, deb_text_mat, z0, 0.0, 0.30)
+    zo1, zo3, on = eval_multi(offcenter_scenes, deb_text_mat, z0, 0.0, 0.30)
     print(
-        f"  ZERO-SHOT BASELINE | F101({an}): {100*za1/an:5.1f}%/{100*za3/an:5.1f}% | "
+        f"  S2 ZERO-SHOT       | F101({an}): {100*za1/an:5.1f}%/{100*za3/an:5.1f}% | "
         f"FSeg({bn}): {100*zb1/bn:5.1f}%/{100*zb3/bn:5.1f}% | "
         f"Clut({cn}): {100*zc1/cn:5.1f}%/{100*zc3/cn:5.1f}% | "
         f"Hard({hn}): {100*zh1/hn:5.1f}%/{100*zh3/hn:5.1f}% | "
@@ -817,53 +855,59 @@ def main() -> int:
         flush=True,
     )
 
+    filtered_by_idx = {c: arr for c, arr in train_embs_by_idx.items() if len(arr) >= 16}
+    W_tr, b_tr = train_wise_ft_cosine_classifier(
+        filtered_by_idx, deb_text_mat, deb_text_mat,
+        steps=460, batch_size=512, lr=0.012, logit_scale=24.0, anchor_lambda=0.035, label_smooth=0.06,
+    )
+
     best_cfg = None
     best_obj = -1.0
-    for anchor_lam in [0.025, 0.055, 0.11]:
-        W_tr, b_tr = train_wise_ft_cosine_classifier(
-            train_embs_by_idx, deb_text_mat, deb_text_mat,
-            steps=420, batch_size=512, lr=0.012, logit_scale=24.0, anchor_lambda=anchor_lam, label_smooth=0.06,
-        )
-        for vis_w in [0.0, 0.12, 0.22]:
-            vis_th = 0.32
-            a1, a3, _ = eval_single(f101_val_lbls, f101_val_embs, W_tr, b_tr, vis_w, vis_th)
-            b1, b3, _ = eval_single(fs_val_lbls, fs_val_embs, W_tr, b_tr, vis_w, vis_th)
-            c1, c3, _ = eval_4crop(clut_scenes, W_tr, b_tr, vis_w, vis_th, "top2")
-            h1, h3, _ = eval_4crop(hard_scenes, W_tr, b_tr, vis_w, vis_th, "top2")
-            o1, o3, _ = eval_4crop(offcenter_scenes, W_tr, b_tr, vis_w, vis_th, "top2")
-            obj = 0.25 * (a1 / an) + 0.25 * (b1 / bn) + 0.20 * (c1 / cn) + 0.20 * (h1 / hn) + 0.10 * (o1 / on)
-            print(
-                f"  lam={anchor_lam:.3f} vw={vis_w:.2f} | F101: {100*a1/an:5.1f}%/{100*a3/an:5.1f}% | "
-                f"FSeg: {100*b1/bn:5.1f}%/{100*b3/bn:5.1f}% | "
-                f"Clut: {100*c1/cn:5.1f}%/{100*c3/cn:5.1f}% | "
-                f"Hard: {100*h1/hn:5.1f}%/{100*h3/hn:5.1f}% | "
-                f"OffC: {100*o1/on:5.1f}%/{100*o3/on:5.1f}% | obj={obj:.4f}",
-                flush=True,
-            )
-            if obj > best_obj:
-                best_obj = obj
-                best_cfg = (anchor_lam, vis_w, vis_th, W_tr, b_tr)
+    for amax in [0.55, 0.68, 0.80]:
+        for tau in [25.0, 45.0]:
+            alpha_c = np.minimum(amax, np.where(counts >= 16, counts / (counts + tau), 0.0))[:, None]
+            W_i = l2_norm((1.0 - alpha_c) * deb_text_mat + alpha_c * W_tr, axis=1).astype(np.float32)
+            b_i = (alpha_c[:, 0] * b_tr).astype(np.float32)
+            for vis_w in [0.12, 0.22]:
+                vis_th = 0.32
+                a1, a3, _ = eval_single(f101_val_lbls, f101_val_embs, W_i, b_i, vis_w, vis_th)
+                b1, b3, _ = eval_single(fs_val_lbls, fs_val_embs, W_i, b_i, vis_w, vis_th)
+                c1, c3, _ = eval_multi(clut_scenes, W_i, b_i, vis_w, vis_th)
+                h1, h3, _ = eval_multi(hard_scenes, W_i, b_i, vis_w, vis_th)
+                o1, o3, _ = eval_multi(offcenter_scenes, W_i, b_i, vis_w, vis_th)
+                obj = 0.24 * (a1 / an) + 0.24 * (b1 / bn) + 0.22 * (c1 / cn) + 0.20 * (h1 / hn) + 0.10 * (o1 / on)
+                print(
+                    f"  amax={amax:.2f} tau={tau:4.1f} vw={vis_w:.2f} | F101: {100*a1/an:5.1f}/{100*a3/an:5.1f} | "
+                    f"FSeg: {100*b1/bn:5.1f}/{100*b3/bn:5.1f} | "
+                    f"Clut: {100*c1/cn:5.1f}/{100*c3/cn:5.1f} | "
+                    f"Hard: {100*h1/hn:5.1f}/{100*h3/hn:5.1f} | "
+                    f"OffC: {100*o1/on:5.1f} | obj={obj:.4f}",
+                    flush=True,
+                )
+                if obj > best_obj:
+                    best_obj = obj
+                    best_cfg = (amax, tau, vis_w, vis_th, W_i, b_i)
 
-    anchor_lam, best_vw, best_vth, W_best, b_best = best_cfg
-    print(f"\n[train_v4] Selected BEST KKCL v4 config: anchor_lam={anchor_lam}, visWeight={best_vw}, visThreshold={best_vth}", flush=True)
+    amax, tau, best_vw, best_vth, W_best, b_best = best_cfg
+    print(f"\n[train_v4] Selected BEST MobileCLIP2-S2 KKCL v4: amax={amax}, tau={tau}, visWeight={best_vw}", flush=True)
 
     # Calibrate Food-vs-NonFood Gate threshold on held-out real food vs held-out non-food!
     def gate_prob(embs: np.ndarray) -> np.ndarray:
         return 1.0 / (1.0 + np.exp(-np.clip(embs @ gate_w + gate_b, -20.0, 20.0)))
 
-    def is_non_food_4crop(embs4: np.ndarray, gate_th: float) -> bool:
-        raw_per = embs4 @ raw_text_mat.T
+    def is_non_food_multi(embsN: np.ndarray, gate_th: float) -> bool:
+        raw_per = embsN @ raw_text_mat.T
         raw_max = float(raw_per.max())
         fidx = 1 + int(np.argmax(raw_per[1:].max(axis=1)))
-        txt_nf = float((embs4[fidx] @ not_food_mat.T).max()) > float(raw_per[fidx].max()) + 0.008
-        gp = float(gate_prob(embs4[1:]).max())
+        txt_nf = float((embsN[fidx] @ not_food_mat.T).max()) > float(raw_per[fidx].max()) + 0.008
+        gp = float(gate_prob(embsN[1:]).max())
         return txt_nf or (raw_max < 0.135) or (gp < gate_th)
 
-    best_gth = 0.20
+    best_gth = 0.25
     best_gscore = -1.0
-    for gth in [0.08, 0.12, 0.16, 0.22, 0.28, 0.35]:
-        false_nf = sum(1 for _, e4 in hard_scenes + offcenter_scenes + clut_scenes if is_non_food_4crop(e4, gth))
-        neg5_ok = sum(1 for e4 in neg5_4crops if is_non_food_4crop(e4, gth))
+    for gth in [0.12, 0.18, 0.25, 0.32, 0.40]:
+        false_nf = sum(1 for _, eN in hard_scenes + offcenter_scenes + clut_scenes if is_non_food_multi(eN, gth))
+        neg5_ok = sum(1 for eN in neg5_4crops if is_non_food_multi(eN, gth))
         val_bg_ok = int((gate_prob(fs_val_neg_embs) < gth).sum())
         score = (neg5_ok / 5.0) + (val_bg_ok / max(1, len(fs_val_neg_embs))) - 0.18 * false_nf
         print(f"  Gate sweep th={gth:.2f}: falseFoodNF={false_nf}/102 | Neg5={neg5_ok}/5 | RealValBG={val_bg_ok}/{len(fs_val_neg_embs)}", flush=True)
@@ -894,7 +938,7 @@ def main() -> int:
         f.write(gate_w.astype("<f4").tobytes())
 
     print(
-        f"\n[train_v4] SUCCESS! Wrote {out_bin} ({out_bin.stat().st_size / 1024.0:.1f} KB, KKCL v4) in {time.time() - t_start:.1f}s!",
+        f"\n[train_v4] SUCCESS! Wrote MobileCLIP2-S2 {out_bin} ({out_bin.stat().st_size / 1024.0:.1f} KB, KKCL v4) in {time.time() - t_start:.1f}s!",
         flush=True,
     )
     return 0

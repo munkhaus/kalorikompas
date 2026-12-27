@@ -189,8 +189,8 @@
   "gramSliderLabel": "Portion",
   "libraryCatalogCount": "foods (incl. DTU Frida 5.5)",
   "settingsAiEngineTitle": "Local AI engine (Dual-Engine)",
-  "settingsAiEngineFast": "Fast Two-Stage (NanoDet + MobileCLIP2-S0)",
-  "settingsAiEngineFastNote": "100% offline in app (<0.5s) · 128 food classes + 1,381 DTU Frida foods.",
+  "settingsAiEngineFast": "Two-Stage (FoodSeg103 + MobileCLIP2-S2)",
+  "settingsAiEngineFastNote": "100% offline in app (0 extra downloads) · 104-class food detector + 35M MobileCLIP2-S2 + 1,381 DTU Frida foods.",
   "settingsAiEngineVlm": "Deep Local VLM (Gemma 3n E2B · Wi-Fi pack)",
   "settingsAiEngineVlmNote": "Optional on-device multimodal pack for complex meals. Automatically uses Fast Two-Stage until downloaded.",
   "settingsDataAttribution": "Nutrition data: DTU Food Institute Frida 5.5 (CC BY 4.0) & Open Food Facts (ODbL)."

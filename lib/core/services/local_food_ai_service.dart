@@ -7,8 +7,8 @@ import '../domain/clip_food_index.dart';
 import '../domain/local_food_ai_engine.dart';
 import '../domain/local_food_library.dart';
 import '../domain/nutrition_models.dart';
+import 'foodseg_food_detector.dart';
 import 'mobileclip_food_classifier.dart';
-import 'nanodet_food_detector.dart';
 
 /// Sample plate presets for instant offline scanner demos & automated tests.
 enum SamplePlatePreset {
@@ -21,26 +21,25 @@ enum SamplePlatePreset {
   darkBlurryPlate,
 }
 
-/// On-device Two-Stage AI food scanner:
-/// 1. Stage 1: Apache-2.0 NanoDet-Plus-M-416 locates food/dish bounding boxes on messy tables.
-/// 2. Stage 2: Apple MobileCLIP2-S0 WFP16 + KKCL v3 Dual-Layer Visual+Text Trained Index
-///    classifies detected regions + 4-crop saliency pool across 128 everyday foods + 7 non-food anchors.
+/// On-device Two-Stage AI food scanner (100% bundled offline, zero extra downloads):
+/// 1. Stage 1: 104-class FoodSeg103 Detector (`7.1 MB` WFP16) locates every food item on cluttered tables/cloths.
+/// 2. Stage 2: Apple MobileCLIP2-S2 WFP16 (`68.4 MB`, 35M params) + KKCL v4 WiSE-FT + K=3 Sub-Centers + Real-Photo Gate.
 /// 100% local on-device, zero cloud calls.
 class LocalFoodAiService {
   LocalFoodAiService({
     LocalFoodAiEngine? engine,
     MobileClipFoodClassifier? classifier,
-    NanoDetFoodDetector? detector,
+    FoodSegFoodDetector? detector,
   })  : engine = engine ?? LocalFoodAiEngine(),
         classifier = classifier ?? MobileClipFoodClassifier(),
-        detector = detector ?? NanoDetFoodDetector();
+        detector = detector ?? FoodSegFoodDetector();
 
   final LocalFoodAiEngine engine;
   final MobileClipFoodClassifier classifier;
-  final NanoDetFoodDetector detector;
+  final FoodSegFoodDetector detector;
 
   /// Decodes photo, bakes EXIF orientation BEFORE cropping/inference, runs Stage-1
-  /// NanoDet food/dish localization + Stage-2 MobileCLIP2-S0 dual-layer classification,
+  /// 104-class FoodSeg103 localization + Stage-2 MobileCLIP2-S2 classification,
   /// and extracts multi-item plate items when 2+ distinct foods appear on the table.
   Future<FoodScanEstimate> analyzeImageBytes(Uint8List rawBytes) async {
     final decoded = img.decodeImage(rawBytes);
@@ -82,10 +81,10 @@ class LocalFoodAiService {
       height: 64,
     );
 
-    // Stage 1: Locate individual food/dish boxes on cluttered tables & tablecloths.
+    // Stage 1: Locate individual food items across 104 FoodSeg103 categories.
     final boxes = await detector.detectFoodBoxes(oriented);
 
-    // Stage 2: Run MobileCLIP2-S0 4-crop saliency batch AND Stage-1 region boxes.
+    // Stage 2: Run MobileCLIP2-S2 4-crop saliency batch AND Stage-1 FoodSeg103 region boxes.
     final clip = await classifier.embedMultiCrop(oriented);
     if (clip != null) {
       final combinedEmbeddings = List<List<double>>.from(clip.embeddings);
@@ -96,7 +95,13 @@ class LocalFoodAiService {
         final regionClip = await classifier.embedRegions(oriented, boxes);
         if (regionClip != null) {
           for (final emb in regionClip.embeddings) {
-            combinedEmbeddings.add(emb);
+            // Only merge a single clear Stage-1 food box into the primary crop pool;
+            // when 2+ items are detected, keep Stage-1 boxes dedicated to multi-item
+            // plate breakdown so a small side item (e.g. tomato or coffee cup) never
+            // hijacks the main dish classification!
+            if (boxes.length == 1) {
+              combinedEmbeddings.add(emb);
+            }
             final item = clip.index.classifyRegionBox(emb);
             if (item != null && seenPlateIds.add(item.food.id)) {
               plateItems.add(item);
@@ -106,8 +111,8 @@ class LocalFoodAiService {
       }
 
       final engineLabel = boxes.isNotEmpty
-          ? 'Two-Stage NanoDet + MobileCLIP2-S0'
-          : 'MobileCLIP2-S0 (4-crop)';
+          ? 'Two-Stage FoodSeg103 + MobileCLIP2-S2'
+          : 'MobileCLIP2-S2 (4-crop)';
 
       return clip.index.classifyMultiCropEmbeddings(
         engine: engine,

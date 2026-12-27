@@ -585,12 +585,11 @@ class AppLocalizationsDa extends AppLocalizations {
   String get settingsAiEngineTitle => 'Lokal AI-motor (Dual-Engine)';
 
   @override
-  String get settingsAiEngineFast =>
-      'Hurtig Two-Stage (NanoDet + MobileCLIP2-S0)';
+  String get settingsAiEngineFast => 'Two-Stage (FoodSeg103 + MobileCLIP2-S2)';
 
   @override
   String get settingsAiEngineFastNote =>
-      '100% offline i appen (<0,5 s) · 128 madklasser + 1.381 DTU Frida-fødevarer.';
+      '100% offline i appen (0 ekstra downloads) · 104-kl. mad-detektor + 35M MobileCLIP2-S2 + 1.381 DTU Frida-fødevarer.';
 
   @override
   String get settingsAiEngineVlm =>
