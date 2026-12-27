@@ -1,0 +1,104 @@
+schema_version: 1
+
+app:
+  name: "KaloriKompas"
+  slug: "kalorikompas"
+  bundle_id_ios: "com.munkhaus.kalorikompas"
+  bundle_id_android: "com.munkhaus.kalorikompas"
+  tagline: "On-device AI calorie compass with guided meal Q&A, calendar & statistics"
+  category: "health_fitness"
+  website_url: "https://kalorikompas.app"
+  support_email: "support@kalorikompas.app"
+  stage: "v1.0_store_ready"
+
+differentiation:
+  strategy_pillars:
+    - "privacy_and_trust"
+    - "friction_killer"
+    - "creative_composition"
+    - "price_fairness"
+  unfair_advantage: "100% on-device food vision & personal meal memory that actively guides you with 1-3 quick clarifying questions whenever a scan is uncertain—zero cloud photo uploads, zero forced login, zero ads"
+  creative_combination: "Fuses an offline Nordic/international nutrition library, on-device MVIX visual prototype matching & personal meal memory, nutrition-label OCR, adaptive uncertainty Q&A, goal onboarding, calendar & trend analytics"
+  anti_clone_boundary: "No ad-filled social feeds, no silent black-box AI calorie hallucinations without uncertainty ranges, no guilt-inducing red warnings, no forced account wall or cloud photo fees"
+
+architecture:
+  framework: "flutter"
+  flutter_version: "3.50.0"
+  state_management: "riverpod"
+  storage: "local_only"
+  auth: "none"
+  push_notifications: "local_only"
+  monetization: "free"
+  telemetry: "none"
+  ai_features: true
+
+packs:
+  - "pack-health-nutrition"
+  - "pack-ai-vision"
+
+l10n:
+  default_locale: "da"
+  locales:
+    - "da"
+    - "en"
+  rtl_locales: []
+
+design:
+  primary_hex: "#0F8A5F"
+  accent_hex: "#D97706"
+  surface_dark_hex: "#0E1014"
+  surface_light_hex: "#F7F7F5"
+  typography_scale: [12, 13, 15, 18, 20, 32]
+  min_touch_target_dp: 44
+
+ui_audit:
+  min_ux_score: 95
+  profiles:
+    - id: "phone_da_light_1x"
+      locale: "da"
+      theme: "light"
+      width: 390
+      height: 844
+      text_scale: 1.0
+    - id: "phone_da_dark_1x"
+      locale: "da"
+      theme: "dark"
+      width: 390
+      height: 844
+      text_scale: 1.0
+    - id: "compact_en_dark_20x"
+      locale: "en"
+      theme: "dark"
+      width: 360
+      height: 800
+      text_scale: 2.0
+    - id: "compact_da_light_20x"
+      locale: "da"
+      theme: "light"
+      width: 360
+      height: 800
+      text_scale: 2.0
+  flows:
+    - "onboarding_goal_setup"
+    - "today_diary"
+    - "local_ai_food_scan_and_qa"
+    - "calendar_history"
+    - "statistics_and_weight"
+    - "settings_and_ai_memory"
+
+ci:
+  test_shards: 3
+  ios_compile_smoke_on_major: true
+  android_compile_smoke_on_major: true
+  high_risk_paths:
+    - ".github/workflows/*"
+    - "app_factory.yaml"
+    - "tool/classify_change_tier.py"
+    - "tool/run_test_shard.sh"
+    - "test/guards/*"
+    - "lib/core/data/*"
+    - "lib/core/services/local_food_ai_service.dart"
+    - "android/app/src/main/AndroidManifest.xml"
+    - "android/app/build.gradle.kts"
+    - "ios/Runner/Info.plist"
+    - "ios/Runner/PrivacyInfo.xcprivacy"

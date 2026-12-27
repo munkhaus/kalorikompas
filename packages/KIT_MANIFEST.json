@@ -1,0 +1,9 @@
+{
+  "app": "KaloriKompas",
+  "selected_kits": [
+    "kit_core_domain",
+    "kit_ui",
+    "kit_ai_proxy",
+    "kit_vision_index"
+  ]
+}

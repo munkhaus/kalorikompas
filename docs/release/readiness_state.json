@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "app_name": "KaloriKompas",
+  "stage": "v1.0_store_ready",
+  "dimensions": [
+    {
+      "name": "Architecture & Static Analysis",
+      "score": 10,
+      "manual_only": false,
+      "notes": "0 analyzer warnings/infos, 0 dart_static_guards violations, Feature-First Flutter + pure-Dart domain layer"
+    },
+    {
+      "name": "Domain Invariants & Offline Tests",
+      "score": 10,
+      "manual_only": false,
+      "notes": "20/20 offline tests passing: Atwater math, unit roundtrip, CivilDate DST, OCR kJ->kcal, >=1200 kcal safe TDEE bounds, MVIX + PersonalVisualMemory + clarifying Q&A"
+    },
+    {
+      "name": "UX & Multi-Profile UI Audit",
+      "score": 10,
+      "manual_only": false,
+      "notes": "100.0% UX score (0 S4, 0 S3) across 4 profiles (DA/EN, Light/Dark, 1.0x/2.0x text scale) and all 6 flows"
+    },
+    {
+      "name": "Security & Privacy (OWASP MASVS v2)",
+      "score": 10,
+      "manual_only": false,
+      "notes": "100% on-device AI inference, EXIF GPS stripping, 0 embedded secrets, GDPR Art. 9 local-only + JSON/CSV export, PrivacyInfo.xcprivacy"
+    },
+    {
+      "name": "Store Console & Physical Device Gate",
+      "score": 0,
+      "manual_only": true,
+      "notes": "See docs/HUMAN_LAUNCH_HANDOFF.md for signing, TestFlight/Play Console, and Guerrilla-5 real-user checks"
+    }
+  ],
+  "issues": []
+}

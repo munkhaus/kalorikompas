@@ -1,0 +1,10 @@
+name: kit_vision_index
+description: Pure-Dart on-device visual recognition, MVIX v1/v2/v3 binary vector index codec, PCA projection, OTA integrity policy, projective homography, EXIF privacy stripping, and personal visual memory.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dev_dependencies:
+  test: ^1.25.0

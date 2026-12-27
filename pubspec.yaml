@@ -1,0 +1,37 @@
+name: kalorikompas
+description: KaloriKompas — Privacy-first Flutter calorie counter with on-device local AI food recognition, guided clarifying Q&A, goal onboarding, calendar & statistics.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.2
+  flutter_riverpod: ^2.6.1
+  image: ^4.5.4
+  image_picker: ^1.1.2
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
+  kit_core_domain:
+    path: packages/kit_core_domain
+  kit_ui:
+    path: packages/kit_ui
+  kit_vision_index:
+    path: packages/kit_vision_index
+  kit_ai_proxy:
+    path: packages/kit_ai_proxy
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  test: ^1.25.0
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true

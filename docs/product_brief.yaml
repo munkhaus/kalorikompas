@@ -1,0 +1,55 @@
+schema_version: 1
+app:
+  name: "KaloriKompas"
+  slug: "kalorikompas"
+  icp: "Health-conscious Nordic/EU everyday users who want fast, honest calorie & macro tracking without cloud photo uploads, forced accounts, ads, or guilt-tripping UX."
+  core_loop: "Snap or scan food -> On-device AI matches against local nutrition library & personal meal memory -> If uncertain, answer 1-3 quick tap questions to refine kcal -> 1-tap log with 5s Undo."
+  monetization: "free"
+
+user_stories:
+  - id: "US-01"
+    title: "Goal Onboarding & Safe TDEE Setup"
+    given: "A first-time user opens KaloriKompas without creating an account."
+    when: "They complete the 4-step goal onboarding (wellness disclaimer, goal direction, profile & activity, plan review)."
+    then: "KaloriKompas calculates Mifflin-St Jeor TDEE, clamps daily kcal to safe bounds (>= 1200 kcal floor), sets protein/carbs/fat gram targets that reconcile with Atwater math, and transitions directly to Today with a clear welcome handoff."
+    tap_budget: 6
+
+  - id: "US-02"
+    title: "On-Device Local AI Food Scan & Calorie Estimate"
+    given: "The user captures or selects a food photo (or tests a sample plate) completely offline."
+    when: "LocalFoodAiService extracts visual features, searches the local MVIX food prototype index and PersonalVisualMemoryIndex, and evaluates confidence and margin."
+    then: "High-confidence matches show an editable kcal estimate with uncertainty range, 'Local AI estimate' badge, and 1-tap log + remember on-device."
+    tap_budget: 2
+
+  - id: "US-03"
+    title: "Guided Uncertainty Disambiguation & Clarifying Questions"
+    given: "An on-device food scan has medium/low confidence, a tight top-2 margin, or a composite meal with hidden calories."
+    when: "KaloriKompas surfaces the top 2-3 visual candidates and 1-3 tailored clarifying questions (portion size, cooking fat, sauce/toppings) or photo-coaching tips for dark/blurry captures."
+    then: "Each tap live-updates the calorie estimate and narrows the uncertainty range; the user can confirm, switch candidate, or fall back to library search or nutrition-label OCR without dead ends."
+    tap_budget: 3
+
+  - id: "US-04"
+    title: "Daily Diary & Interactive Calendar History"
+    given: "The user logs meals across multiple days."
+    when: "They view Today or switch to the Calendar tab and tap any CivilDate."
+    then: "Daily totals reset strictly at local CivilDate midnight (DST-safe), every date shows non-judgmental status indicators (icon + color), and tapping a date opens that day's full meal log with add/delete + 5s Undo."
+    tap_budget: 2
+
+  - id: "US-05"
+    title: "Statistics, Trends, Weight Log & On-Device AI Memory"
+    given: "The user wants to track progress over time."
+    when: "They open Statistics and toggle 7d / 30d / 90d ranges or log weight."
+    then: "Distinct range-accurate calorie trend charts, macro split breakdowns, goal adherence rate, streak, weight trajectory, and on-device learned meal memory count render cleanly across Light/Dark and 2.0x text scale."
+    tap_budget: 2
+
+out_of_scope_v1:
+  - "Cloud accounts, social feeds, or third-party ad networks"
+  - "Cloud LLM photo uploads (strictly 100% on-device inference)"
+  - "Medical diagnosis, clinical nutrition prescriptions, or extreme deficit plans (< 1200 kcal auto-recommendation)"
+
+domain_invariants:
+  - "Atwater macro math: 4*P + 4*C + 9*F reconciles within ±15 kcal or ±5% of displayed kcal; never negative or NaN/Infinity."
+  - "Unit & serving roundtrip: g <-> oz, kcal <-> kJ (4.184), and portion scaling remain exact without drift."
+  - "CivilDate midnight boundary: daily diary totals group strictly by YYYY-MM-DD local civil date, never UTC truncation."
+  - "Safe TDEE bounds: auto-recommended daily calorie targets clamp >= 1200 kcal/day with explicit non-medical wellness disclaimer."
+  - "Confidence calibration & Q&A monotonicity: answering clarifying questions narrows uncertainty range and deterministically updates kcal."
