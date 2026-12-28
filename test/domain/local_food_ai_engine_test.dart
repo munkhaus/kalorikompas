@@ -118,10 +118,10 @@ void main() {
       clipIndex = ClipFoodIndex.parse(bytes);
     });
 
-    test('compiled KKCL v4 binary index has 178 visual foods x 3 sub-centers + gate + 1381 DTU Frida foods', () {
+    test('compiled KKCL v4 binary index has 178 visual foods x 4 sub-centers + gate + 1381 DTU Frida foods', () {
       expect(clipIndex.version, equals(4));
       expect(clipIndex.foodCount, equals(178));
-      expect(clipIndex.subCenters, equals(3));
+      expect(clipIndex.subCenters, equals(4));
       expect(clipIndex.notFoodCount, equals(7));
       expect(clipIndex.dim, equals(512));
       expect(clipIndex.foodGateWeights.length, equals(512));
