@@ -251,6 +251,12 @@ class AppLocalizationsDa extends AppLocalizations {
       'Test genkendelse, usikkerhedsspørgsmål og billed-coaching offline.';
 
   @override
+  String get sampleGrapes => 'Vindruer';
+
+  @override
+  String get sampleMandarin => 'Mandarin / appelsin';
+
+  @override
   String get sampleSalad => 'Grøn salat m. feta';
 
   @override
@@ -276,6 +282,13 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get memoryMatchBadge => 'Genkendt fra din måltidshukommelse';
+
+  @override
+  String get neuralDetectedPrefix => 'Lokal MobileCLIP AI så';
+
+  @override
+  String get photoCoachNotFood =>
+      'Det ligner ikke mad på billedet. Prøv et nærbillede af selve maden, eller søg direkte i fødevarebiblioteket.';
 
   @override
   String get photoCoachTooDark =>
@@ -520,4 +533,78 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get deleteAction => 'Slet';
+
+  @override
+  String get scanModeBarcode => 'Stregkode';
+
+  @override
+  String get barcodeTitle => 'Scan stregkode (EAN-13 / UPC)';
+
+  @override
+  String get barcodeSubtitle =>
+      'Slår op i offline fødevarebibliotek og Open Food Facts — eksakte næringsværdier fra pakken.';
+
+  @override
+  String get barcodeStartCamera => 'Start stregkodekamera';
+
+  @override
+  String get barcodeStopCamera => 'Stop kamera';
+
+  @override
+  String get barcodeManualHint => 'Eller indtast EAN-13 (fx 5701234567890)';
+
+  @override
+  String get barcodeLookupBtn => 'Slå op';
+
+  @override
+  String get barcodeOfflineBadge => 'Offline bibliotek';
+
+  @override
+  String get barcodeOnlineBadge => 'Open Food Facts';
+
+  @override
+  String get plateItemsTitle => 'Flere varer på tallerkenen';
+
+  @override
+  String get plateItemsSubtitle =>
+      'Justér gram pr. vare eller tilføj ekstra tilbehør.';
+
+  @override
+  String get addSideItemAction => '+ Tilføj tilbehør';
+
+  @override
+  String get logAllPlateItems => 'Log hele måltidet';
+
+  @override
+  String get gramSliderLabel => 'Mængde';
+
+  @override
+  String get libraryCatalogCount => 'fødevarer (inkl. DTU Frida 5.5)';
+
+  @override
+  String get photoTapToFocusHint =>
+      'Tryk på en madvare på billedet for at fokusere';
+
+  @override
+  String get settingsAiEngineTitle =>
+      'Lokal AI-motor (100% offline · 0 downloads)';
+
+  @override
+  String get settingsAiEngineFast =>
+      '3-Engine + OCR (FoodSeg103 + ML Kit + MobileCLIP2-S2)';
+
+  @override
+  String get settingsAiEngineFastNote =>
+      '100% offline i appen (0 ekstra downloads) · 178 visuelle retter + 103-kl. detektor + emballage-OCR + 1.381 DTU Frida-fødevarer.';
+
+  @override
+  String get settingsAiEngineVlm => 'Kun bundlet lokal AI aktiv';
+
+  @override
+  String get settingsAiEngineVlmNote =>
+      'Ingen store downloads påkrævet — al madgenkendelse kører direkte på telefonen.';
+
+  @override
+  String get settingsDataAttribution =>
+      'Ernæringsdata: DTU Fødevareinstituttet Frida 5.5 (CC BY 4.0) og Open Food Facts (ODbL).';
 }

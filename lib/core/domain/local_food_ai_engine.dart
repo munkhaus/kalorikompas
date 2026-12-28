@@ -3,9 +3,12 @@ import 'dart:typed_data';
 
 import 'package:kit_vision_index/kit_vision_index.dart';
 
+import 'clip_food_index.dart';
+import 'food_ensemble_fusion.dart';
 import 'local_food_library.dart';
 import 'nutrition_models.dart';
 
+export 'food_ensemble_fusion.dart';
 export 'nutrition_label_ocr_parser.dart';
 
 /// 100% on-device local AI food recognition, MVIX vector matching,
@@ -122,6 +125,14 @@ class FoodScanEstimate {
     required this.uncertaintyPercent,
     required this.queryEmbedding,
     required this.matchedFromPersonalMemory,
+    this.rawNeuralSummary = '',
+    this.usedNeuralTflite = false,
+    this.isLikelyNotFood = false,
+    this.detectedPlateItems = const [],
+    this.overlayBoxes = const [],
+    this.imageAspectRatio = 4.0 / 3.0,
+    this.inferenceMs = 0,
+    this.activeEngineLabel = '',
   });
 
   final FoodItem selectedFood;
@@ -137,10 +148,19 @@ class FoodScanEstimate {
   final int uncertaintyPercent;
   final List<double> queryEmbedding;
   final bool matchedFromPersonalMemory;
+  final String rawNeuralSummary;
+  final bool usedNeuralTflite;
+  final bool isLikelyNotFood;
+  final List<DetectedPlateItem> detectedPlateItems;
+  final List<FoodOverlayItem> overlayBoxes;
+  final double imageAspectRatio;
+  final int inferenceMs;
+  final String activeEngineLabel;
 
   bool get needsGuidance =>
       confidenceTier != ConfidenceTier.high ||
       qualityReport.hasWarning ||
+      isLikelyNotFood ||
       questions.isNotEmpty;
 
   int get estimatedKcal => estimatedMacros.kcal.round();
@@ -148,6 +168,40 @@ class FoodScanEstimate {
       (estimatedMacros.kcal * (uncertaintyPercent / 100.0)).round().clamp(10, 600);
   int get minKcalRange => math.max(0, estimatedKcal - uncertaintyHalfWidthKcal);
   int get maxKcalRange => estimatedKcal + uncertaintyHalfWidthKcal;
+
+  FoodScanEstimate copyWith({
+    FoodItem? selectedFood,
+    ConfidenceTier? confidenceTier,
+    List<ClarifyingQuestion>? questions,
+    Map<String, String>? answers,
+    double? estimatedGrams,
+    NutritionMacros? estimatedMacros,
+    int? uncertaintyPercent,
+    bool? isLikelyNotFood,
+  }) =>
+      FoodScanEstimate(
+        selectedFood: selectedFood ?? this.selectedFood,
+        candidates: candidates,
+        confidenceTier: confidenceTier ?? this.confidenceTier,
+        topSimilarity: topSimilarity,
+        marginOverSecond: marginOverSecond,
+        qualityReport: qualityReport,
+        questions: questions ?? this.questions,
+        answers: answers ?? this.answers,
+        estimatedGrams: estimatedGrams ?? this.estimatedGrams,
+        estimatedMacros: estimatedMacros ?? this.estimatedMacros,
+        uncertaintyPercent: uncertaintyPercent ?? this.uncertaintyPercent,
+        queryEmbedding: queryEmbedding,
+        matchedFromPersonalMemory: matchedFromPersonalMemory,
+        rawNeuralSummary: rawNeuralSummary,
+        usedNeuralTflite: usedNeuralTflite,
+        isLikelyNotFood: isLikelyNotFood ?? this.isLikelyNotFood,
+        detectedPlateItems: detectedPlateItems,
+        overlayBoxes: overlayBoxes,
+        imageAspectRatio: imageAspectRatio,
+        inferenceMs: inferenceMs,
+        activeEngineLabel: activeEngineLabel,
+      );
 }
 
 /// Payload persisted in [PersonalVisualMemoryIndex] when a user teaches the app a dish.
@@ -564,20 +618,47 @@ class LocalFoodAiEngine {
       confidenceTier: current.confidenceTier,
     );
     final baseUncertainty = food.hasHighCalorieVariance ? 20 : 10;
-    return FoodScanEstimate(
+    return current.copyWith(
       selectedFood: food,
-      candidates: current.candidates,
       confidenceTier: ConfidenceTier.high,
-      topSimilarity: current.topSimilarity,
-      marginOverSecond: current.marginOverSecond,
-      qualityReport: current.qualityReport,
       questions: questions,
       answers: const {},
       estimatedGrams: food.defaultPortionG,
       estimatedMacros: food.macrosForGrams(food.defaultPortionG),
       uncertaintyPercent: baseUncertainty,
-      queryEmbedding: current.queryEmbedding,
-      matchedFromPersonalMemory: current.matchedFromPersonalMemory,
+      isLikelyNotFood: false,
+    );
+  }
+
+  /// Live-updates portion grams (e.g., from the portion slider) while preserving
+  /// any extra oil/sauce calories from answered clarifying questions.
+  FoodScanEstimate updateGrams(FoodScanEstimate current, double grams) {
+    final clampedGrams = grams.clamp(10.0, 2000.0);
+    var extraKcal = 0.0;
+    var extraP = 0.0;
+    var extraC = 0.0;
+    var extraF = 0.0;
+    for (final q in current.questions) {
+      final chosenId = current.answers[q.id];
+      if (chosenId == null) continue;
+      final opt = q.options.where((o) => o.id == chosenId).firstOrNull;
+      if (opt == null) continue;
+      extraKcal += opt.deltaKcal;
+      extraP += opt.deltaProteinG;
+      extraC += opt.deltaCarbsG;
+      extraF += opt.deltaFatG;
+    }
+    final baseMacros = current.selectedFood.macrosForGrams(clampedGrams);
+    final combined = NutritionMacros.sanitized(
+      kcal: baseMacros.kcal + extraKcal,
+      proteinG: baseMacros.proteinG + extraP,
+      carbsG: baseMacros.carbsG + extraC,
+      fatG: baseMacros.fatG + extraF,
+      fiberG: baseMacros.fiberG,
+    );
+    return current.copyWith(
+      estimatedGrams: clampedGrams,
+      estimatedMacros: combined,
     );
   }
 
@@ -629,20 +710,11 @@ class LocalFoodAiEngine {
     };
     final narrowed = (baseUncertainty - reduction).clamp(6, 38);
 
-    return FoodScanEstimate(
-      selectedFood: current.selectedFood,
-      candidates: current.candidates,
-      confidenceTier: current.confidenceTier,
-      topSimilarity: current.topSimilarity,
-      marginOverSecond: current.marginOverSecond,
-      qualityReport: current.qualityReport,
-      questions: current.questions,
+    return current.copyWith(
       answers: updatedAnswers,
       estimatedGrams: newGrams,
       estimatedMacros: combined,
       uncertaintyPercent: narrowed,
-      queryEmbedding: current.queryEmbedding,
-      matchedFromPersonalMemory: current.matchedFromPersonalMemory,
     );
   }
 

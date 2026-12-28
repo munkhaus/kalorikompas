@@ -17,7 +17,7 @@ from pathlib import Path
 
 def audit_assets_and_deps(
     repo_root: Path,
-    max_assets_mb: float = 30.0,
+    max_assets_mb: float = 95.0,
     max_single_file_mb: float = 10.0,
 ) -> dict:
     violations: list[str] = []
@@ -61,7 +61,7 @@ def audit_assets_and_deps(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit asset size budget and dependency hygiene.")
-    parser.add_argument("--max-assets-mb", type=float, default=30.0)
+    parser.add_argument("--max-assets-mb", type=float, default=95.0)
     parser.add_argument("--max-single-file-mb", type=float, default=10.0)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()

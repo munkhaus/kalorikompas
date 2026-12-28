@@ -27,7 +27,8 @@ class ScannerLibraryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final tokens = AppDesignTokens.of(context);
-    final results = LocalFoodLibrary.search(searchController.text);
+    final allResults = LocalFoodLibrary.search(searchController.text);
+    final results = allResults.take(60).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,7 +51,16 @@ class ScannerLibraryView extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        Text(
+          '${LocalFoodLibrary.totalCatalogCount} ${l10n.libraryCatalogCount}',
+          style: TextStyle(
+            fontSize: 12,
+            color: tokens.inkSecondary,
+            fontFeatures: NutritionFormatters.tabular,
+          ),
+        ),
+        const SizedBox(height: 10),
         if (results.isEmpty)
           Padding(
             padding: const EdgeInsetsDirectional.all(16),

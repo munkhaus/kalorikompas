@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/data/local_diary_repository.dart';
+import 'core/services/food_catalog_loader.dart';
 import 'core/state/app_state_controller.dart';
 import 'core/theme/app_theme.dart';
 import 'features/home/screens/app_shell_screen.dart';
@@ -11,6 +12,7 @@ import 'l10n/app_localizations.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FoodCatalogLoader.ensureLoaded();
   final prefs = await SharedPreferences.getInstance();
   runApp(
     ProviderScope(

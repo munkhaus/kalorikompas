@@ -68,7 +68,9 @@ void main() {
     await tester.pumpAndSettle();
 
     // Run offline sample plate (Pasta bolognese)
-    await tester.tap(find.text('Pasta bolognese'));
+    final pastaChip = find.text('Pasta bolognese');
+    await tester.ensureVisible(pastaChip);
+    await tester.tap(pastaChip);
     await tester.pumpAndSettle();
 
     expect(find.text('Afklarende spørgsmål'), findsOneWidget);

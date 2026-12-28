@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'nutrition_models.dart';
+
+part 'local_food_items_extra.dart';
 
 /// Offline Nordic & international nutrition library with visual prototype vectors
 /// for 100% on-device food recognition and clarifying-question profiling.
@@ -189,6 +193,241 @@ abstract final class LocalFoodLibrary {
     ),
 
     // --- Fruits & Vegetables ---
+    FoodItem(
+      id: 'vindruer',
+      nameDa: 'Vindruer (grønne / røde)',
+      nameEn: 'Grapes (green / red)',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 69, proteinG: 0.7, carbsG: 16.5, fatG: 0.2, fiberG: 0.9),
+      defaultPortionG: 120,
+      portionLabelDa: '1 lille klase / håndfuld (120 g)',
+      portionLabelEn: '1 small bunch / cup (120 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['vindruer', 'vindrue', 'druer', 'grapes', 'grape', 'grønne vindruer', 'røde vindruer'],
+      visualPrototype: [0.22, 0.28, 0.64, 0.14, 0.14, 0.14, 0.44, 0.56, 0.58, 0.48, 0.54, 0.72, 0.30, 0.40, 0.34, 0.66],
+    ),
+    FoodItem(
+      id: 'kiwi',
+      nameDa: 'Kiwi',
+      nameEn: 'Kiwi fruit',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 61, proteinG: 1.1, carbsG: 11.7, fatG: 0.5, fiberG: 3.0),
+      defaultPortionG: 75,
+      portionLabelDa: '1 stk (75 g)',
+      portionLabelEn: '1 kiwi (75 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['kiwi', 'kiwifruit', 'frugt'],
+      visualPrototype: [0.08, 0.22, 0.74, 0.44, 0.16, 0.14, 0.38, 0.58, 0.54, 0.50, 0.46, 0.70, 0.10, 0.36, 0.38, 0.42],
+    ),
+    FoodItem(
+      id: 'blaabaer',
+      nameDa: 'Blåbær',
+      nameEn: 'Blueberries',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 57, proteinG: 0.7, carbsG: 12.1, fatG: 0.3, fiberG: 2.4),
+      defaultPortionG: 100,
+      portionLabelDa: '1 lille skål (100 g)',
+      portionLabelEn: '1 small bowl (100 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['blåbær', 'blueberries', 'blueberry', 'bær'],
+      visualPrototype: [0.10, 0.06, 0.08, 0.16, 0.16, 0.72, 0.18, 0.44, 0.28, 0.44, 0.56, 0.70, 0.32, 0.14, 0.24, 0.54],
+    ),
+    FoodItem(
+      id: 'hindbaer',
+      nameDa: 'Hindbær',
+      nameEn: 'Raspberries',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 46, proteinG: 1.2, carbsG: 5.4, fatG: 0.7, fiberG: 6.5),
+      defaultPortionG: 100,
+      portionLabelDa: '1 bakke / skål (100 g)',
+      portionLabelEn: '1 cup (100 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['hindbær', 'raspberries', 'raspberry', 'bær'],
+      visualPrototype: [0.88, 0.10, 0.06, 0.10, 0.10, 0.14, 0.70, 0.80, 0.48, 0.54, 0.68, 0.70, 0.90, 0.18, 0.26, 0.34],
+    ),
+    FoodItem(
+      id: 'vandmelon',
+      nameDa: 'Vandmelon',
+      nameEn: 'Watermelon',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 30, proteinG: 0.6, carbsG: 7.2, fatG: 0.2, fiberG: 0.4),
+      defaultPortionG: 200,
+      portionLabelDa: '1 skive (200 g)',
+      portionLabelEn: '1 slice (200 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['vandmelon', 'melon', 'watermelon', 'frugt'],
+      visualPrototype: [0.86, 0.14, 0.30, 0.06, 0.14, 0.08, 0.74, 0.82, 0.60, 0.52, 0.40, 0.70, 0.76, 0.22, 0.40, 0.56],
+    ),
+    FoodItem(
+      id: 'mango',
+      nameDa: 'Mango',
+      nameEn: 'Mango',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 60, proteinG: 0.8, carbsG: 13.4, fatG: 0.4, fiberG: 1.6),
+      defaultPortionG: 150,
+      portionLabelDa: '½ mango (150 g)',
+      portionLabelEn: '½ mango (150 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['mango', 'frugt'],
+      visualPrototype: [0.44, 0.88, 0.14, 0.12, 0.12, 0.04, 0.88, 0.84, 0.72, 0.34, 0.28, 0.68, 0.68, 0.88, 0.28, 0.52],
+    ),
+    FoodItem(
+      id: 'ost_skiver',
+      nameDa: 'Skæreost / cheddar',
+      nameEn: 'Sliced cheese / cheddar',
+      category: FoodCategory.dairy,
+      per100g: NutritionMacros(kcal: 356, proteinG: 25.0, carbsG: 1.3, fatG: 27.8, fiberG: 0.0),
+      defaultPortionG: 30,
+      portionLabelDa: '2 skiver (30 g)',
+      portionLabelEn: '2 slices (30 g)',
+      questionProfile: QuestionProfile.snackOrSweet,
+      aliases: ['ost', 'skæreost', 'cheddar', 'gouda', 'cheese', 'danbo'],
+      visualPrototype: [0.16, 0.78, 0.04, 0.22, 0.42, 0.04, 0.78, 0.58, 0.78, 0.28, 0.24, 0.70, 0.26, 0.78, 0.18, 0.40],
+    ),
+    FoodItem(
+      id: 'mandarin',
+      nameDa: 'Mandarin / clementin',
+      nameEn: 'Mandarin / clementine',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 53, proteinG: 0.8, carbsG: 11.5, fatG: 0.3, fiberG: 1.8),
+      defaultPortionG: 75,
+      portionLabelDa: '1 stk (75 g)',
+      portionLabelEn: '1 fruit (75 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['mandarin', 'clementin', 'klementin', 'tangerine', 'citrus', 'satsuma'],
+      hasHighCalorieVariance: false,
+      visualPrototype: [0.68, 0.88, 0.06, 0.14, 0.10, 0.04, 0.92, 0.88, 0.68, 0.34, 0.28, 0.72, 0.78, 0.90, 0.20, 0.56],
+    ),
+    FoodItem(
+      id: 'appelsin',
+      nameDa: 'Appelsin',
+      nameEn: 'Orange',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 47, proteinG: 0.9, carbsG: 9.4, fatG: 0.1, fiberG: 2.4),
+      defaultPortionG: 150,
+      portionLabelDa: '1 mellemstor (150 g)',
+      portionLabelEn: '1 medium (150 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['appelsin', 'orange', 'citrus', 'frugt'],
+      visualPrototype: [0.64, 0.90, 0.06, 0.12, 0.10, 0.04, 0.90, 0.86, 0.70, 0.32, 0.28, 0.74, 0.76, 0.90, 0.18, 0.50],
+    ),
+    FoodItem(
+      id: 'citron',
+      nameDa: 'Citron',
+      nameEn: 'Lemon',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 29, proteinG: 1.1, carbsG: 6.5, fatG: 0.3, fiberG: 2.8),
+      defaultPortionG: 60,
+      portionLabelDa: '1 stk (60 g)',
+      portionLabelEn: '1 lemon (60 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['citron', 'lemon', 'lime', 'citrus'],
+      visualPrototype: [0.14, 0.94, 0.12, 0.06, 0.18, 0.02, 0.82, 0.82, 0.86, 0.28, 0.24, 0.68, 0.22, 0.94, 0.16, 0.48],
+    ),
+    FoodItem(
+      id: 'jordbaer',
+      nameDa: 'Jordbær',
+      nameEn: 'Strawberries',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 33, proteinG: 0.7, carbsG: 5.7, fatG: 0.3, fiberG: 2.0),
+      defaultPortionG: 120,
+      portionLabelDa: '1 skål (120 g)',
+      portionLabelEn: '1 bowl (120 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['jordbær', 'strawberry', 'strawberries', 'bær', 'berries'],
+      visualPrototype: [0.90, 0.12, 0.18, 0.08, 0.12, 0.06, 0.78, 0.82, 0.54, 0.44, 0.46, 0.68, 0.88, 0.20, 0.32, 0.54],
+    ),
+    FoodItem(
+      id: 'paere',
+      nameDa: 'Pære',
+      nameEn: 'Pear',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 57, proteinG: 0.4, carbsG: 12.1, fatG: 0.1, fiberG: 3.1),
+      defaultPortionG: 160,
+      portionLabelDa: '1 mellemstor (160 g)',
+      portionLabelEn: '1 medium (160 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['pære', 'pear', 'frugt'],
+      visualPrototype: [0.12, 0.54, 0.62, 0.14, 0.20, 0.04, 0.56, 0.56, 0.72, 0.30, 0.26, 0.66, 0.16, 0.62, 0.24, 0.42],
+    ),
+    FoodItem(
+      id: 'ananas',
+      nameDa: 'Ananas',
+      nameEn: 'Pineapple',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 50, proteinG: 0.5, carbsG: 11.7, fatG: 0.1, fiberG: 1.4),
+      defaultPortionG: 150,
+      portionLabelDa: '2 skiver (150 g)',
+      portionLabelEn: '2 slices (150 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['ananas', 'pineapple', 'frugt'],
+      visualPrototype: [0.16, 0.88, 0.22, 0.18, 0.20, 0.04, 0.82, 0.78, 0.78, 0.42, 0.44, 0.66, 0.24, 0.86, 0.32, 0.48],
+    ),
+    FoodItem(
+      id: 'agurk',
+      nameDa: 'Agurk',
+      nameEn: 'Cucumber',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 15, proteinG: 0.7, carbsG: 2.8, fatG: 0.1, fiberG: 0.5),
+      defaultPortionG: 100,
+      portionLabelDa: '½ agurk (100 g)',
+      portionLabelEn: '½ cucumber (100 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['agurk', 'cucumber', 'grønt'],
+      visualPrototype: [0.04, 0.12, 0.86, 0.06, 0.24, 0.08, 0.22, 0.64, 0.54, 0.36, 0.34, 0.64, 0.06, 0.24, 0.22, 0.44],
+    ),
+    FoodItem(
+      id: 'peberfrugt',
+      nameDa: 'Peberfrugt',
+      nameEn: 'Bell pepper',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 31, proteinG: 1.0, carbsG: 5.5, fatG: 0.3, fiberG: 2.1),
+      defaultPortionG: 120,
+      portionLabelDa: '1 stk (120 g)',
+      portionLabelEn: '1 pepper (120 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['peberfrugt', 'bell pepper', 'paprika', 'grønt'],
+      visualPrototype: [0.84, 0.34, 0.12, 0.06, 0.12, 0.04, 0.82, 0.86, 0.62, 0.36, 0.30, 0.70, 0.86, 0.40, 0.24, 0.72],
+    ),
+    FoodItem(
+      id: 'tomat',
+      nameDa: 'Tomater',
+      nameEn: 'Tomatoes',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 18, proteinG: 0.9, carbsG: 2.7, fatG: 0.2, fiberG: 1.2),
+      defaultPortionG: 120,
+      portionLabelDa: '1 stor tomat (120 g)',
+      portionLabelEn: '1 large tomato (120 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['tomat', 'tomater', 'tomato', 'cherrytomat'],
+      visualPrototype: [0.90, 0.20, 0.10, 0.06, 0.10, 0.04, 0.84, 0.84, 0.56, 0.34, 0.26, 0.70, 0.90, 0.26, 0.20, 0.74],
+    ),
+    FoodItem(
+      id: 'blomkaal',
+      nameDa: 'Blomkål',
+      nameEn: 'Cauliflower',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 25, proteinG: 1.9, carbsG: 3.0, fatG: 0.3, fiberG: 2.0),
+      defaultPortionG: 150,
+      portionLabelDa: '1 portion (150 g)',
+      portionLabelEn: '1 serving (150 g)',
+      questionProfile: QuestionProfile.fruitOrSimple,
+      aliases: ['blomkål', 'cauliflower', 'kål'],
+      visualPrototype: [0.06, 0.16, 0.12, 0.10, 0.90, 0.04, 0.36, 0.12, 0.88, 0.38, 0.62, 0.68, 0.10, 0.22, 0.18, 0.24],
+    ),
+    FoodItem(
+      id: 'champignon',
+      nameDa: 'Champignon',
+      nameEn: 'Mushrooms',
+      category: FoodCategory.fruitAndVeg,
+      per100g: NutritionMacros(kcal: 22, proteinG: 3.1, carbsG: 2.3, fatG: 0.3, fiberG: 1.0),
+      defaultPortionG: 100,
+      portionLabelDa: '1 portion (100 g)',
+      portionLabelEn: '1 serving (100 g)',
+      questionProfile: QuestionProfile.cookedDish,
+      aliases: ['champignon', 'svampe', 'mushroom', 'mushrooms'],
+      visualPrototype: [0.12, 0.20, 0.04, 0.54, 0.64, 0.14, 0.46, 0.18, 0.66, 0.42, 0.44, 0.66, 0.18, 0.26, 0.22, 0.26],
+    ),
     FoodItem(
       id: 'banan',
       nameDa: 'Banan',
@@ -523,124 +762,155 @@ abstract final class LocalFoodLibrary {
       barcode: '5701234000042',
       visualPrototype: [0.04, 0.12, 0.04, 0.08, 0.92, 0.02, 0.32, 0.10, 0.90, 0.34, 0.56, 0.68, 0.08, 0.18, 0.16, 0.48],
     ),
-    FoodItem(
-      id: 'mandler',
-      nameDa: 'Mandler (naturel)',
-      nameEn: 'Raw almonds',
-      category: FoodCategory.snackAndSweet,
-      per100g: NutritionMacros(kcal: 579, proteinG: 21.2, carbsG: 9.1, fatG: 49.9, fiberG: 12.5),
-      defaultPortionG: 30,
-      portionLabelDa: '1 lille håndfuld (30 g)',
-      portionLabelEn: '1 small handful (30 g)',
-      questionProfile: QuestionProfile.snackOrSweet,
-      aliases: ['mandler', 'nødder', 'almonds', 'nuts'],
-      barcode: '5701234000059',
-      visualPrototype: [0.22, 0.36, 0.04, 0.84, 0.14, 0.18, 0.74, 0.48, 0.48, 0.54, 0.66, 0.62, 0.36, 0.48, 0.30, 0.28],
-    ),
-    FoodItem(
-      id: 'moerk_chokolade',
-      nameDa: 'Mørk chokolade (70%)',
-      nameEn: 'Dark chocolate (70%)',
-      category: FoodCategory.snackAndSweet,
-      per100g: NutritionMacros(kcal: 565, proteinG: 7.8, carbsG: 35.0, fatG: 42.6, fiberG: 10.9),
-      defaultPortionG: 25,
-      portionLabelDa: '2-3 stykker (25 g)',
-      portionLabelEn: '2-3 squares (25 g)',
-      questionProfile: QuestionProfile.snackOrSweet,
-      aliases: ['chokolade', 'chocolate', 'slik', 'snack'],
-      barcode: '5701234000066',
-      visualPrototype: [0.16, 0.10, 0.03, 0.80, 0.06, 0.82, 0.44, 0.28, 0.18, 0.42, 0.36, 0.64, 0.30, 0.18, 0.18, 0.56],
-    ),
-    FoodItem(
-      id: 'proteinbar',
-      nameDa: 'Proteinbar',
-      nameEn: 'Protein bar',
-      category: FoodCategory.snackAndSweet,
-      per100g: NutritionMacros(kcal: 365, proteinG: 32.0, carbsG: 34.0, fatG: 11.2, fiberG: 7.0),
-      defaultPortionG: 60,
-      portionLabelDa: '1 bar (60 g)',
-      portionLabelEn: '1 bar (60 g)',
-      questionProfile: QuestionProfile.snackOrSweet,
-      aliases: ['proteinbar', 'bar', 'snack', 'protein'],
-      barcode: '5701234000073',
-      visualPrototype: [0.18, 0.22, 0.04, 0.76, 0.20, 0.54, 0.56, 0.32, 0.34, 0.48, 0.42, 0.66, 0.28, 0.30, 0.28, 0.44],
-    ),
-    FoodItem(
-      id: 'kanelsnegl',
-      nameDa: 'Kanelsnegl / wienerbrød',
-      nameEn: 'Cinnamon roll / pastry',
-      category: FoodCategory.snackAndSweet,
-      per100g: NutritionMacros(kcal: 405, proteinG: 6.4, carbsG: 54.0, fatG: 18.2, fiberG: 2.1),
-      defaultPortionG: 110,
-      portionLabelDa: '1 stk (110 g)',
-      portionLabelEn: '1 pastry (110 g)',
-      questionProfile: QuestionProfile.snackOrSweet,
-      aliases: ['kanelsnegl', 'kage', 'wienerbrød', 'pastry', 'cinnamon roll'],
-      hasHighCalorieVariance: true,
-      visualPrototype: [0.24, 0.52, 0.04, 0.74, 0.34, 0.22, 0.78, 0.52, 0.56, 0.56, 0.60, 0.72, 0.34, 0.58, 0.42, 0.56],
-    ),
-    FoodItem(
-      id: 'caffe_latte',
-      nameDa: 'Caffè latte',
-      nameEn: 'Caffè latte',
-      category: FoodCategory.drink,
-      per100g: NutritionMacros(kcal: 42, proteinG: 2.6, carbsG: 3.8, fatG: 1.8, fiberG: 0.0),
-      defaultPortionG: 300,
-      portionLabelDa: '1 kop (300 ml)',
-      portionLabelEn: '1 cup (300 ml)',
-      questionProfile: QuestionProfile.beverage,
-      aliases: ['kaffe', 'latte', 'cappuccino', 'coffee', 'mælk'],
-      hasHighCalorieVariance: true,
-      visualPrototype: [0.16, 0.32, 0.04, 0.62, 0.66, 0.18, 0.62, 0.28, 0.66, 0.40, 0.32, 0.74, 0.24, 0.40, 0.28, 0.64],
-    ),
-    FoodItem(
-      id: 'sort_kaffe',
-      nameDa: 'Sort kaffe',
-      nameEn: 'Black coffee',
-      category: FoodCategory.drink,
-      per100g: NutritionMacros(kcal: 2, proteinG: 0.2, carbsG: 0.2, fatG: 0.0, fiberG: 0.0),
-      defaultPortionG: 250,
-      portionLabelDa: '1 kop (250 ml)',
-      portionLabelEn: '1 cup (250 ml)',
-      questionProfile: QuestionProfile.beverage,
-      aliases: ['kaffe', 'americano', 'espresso', 'coffee'],
-      visualPrototype: [0.10, 0.08, 0.02, 0.60, 0.12, 0.90, 0.38, 0.20, 0.14, 0.34, 0.24, 0.76, 0.22, 0.16, 0.14, 0.78],
-    ),
-    FoodItem(
-      id: 'smoothie_baer',
-      nameDa: 'Bærsmoothie',
-      nameEn: 'Berry smoothie',
-      category: FoodCategory.drink,
-      per100g: NutritionMacros(kcal: 64, proteinG: 2.2, carbsG: 12.2, fatG: 0.7, fiberG: 1.8),
-      defaultPortionG: 300,
-      portionLabelDa: '1 glas (300 ml)',
-      portionLabelEn: '1 glass (300 ml)',
-      questionProfile: QuestionProfile.beverage,
-      aliases: ['smoothie', 'shake', 'bær', 'berry'],
-      hasHighCalorieVariance: true,
-      visualPrototype: [0.76, 0.10, 0.06, 0.12, 0.26, 0.16, 0.56, 0.74, 0.50, 0.32, 0.24, 0.74, 0.84, 0.14, 0.30, 0.70],
-    ),
-    FoodItem(
-      id: 'proteinshake',
-      nameDa: 'Proteinshake (valle/skummetmælk)',
-      nameEn: 'Protein shake',
-      category: FoodCategory.drink,
-      per100g: NutritionMacros(kcal: 68, proteinG: 10.0, carbsG: 4.8, fatG: 1.0, fiberG: 0.2),
-      defaultPortionG: 330,
-      portionLabelDa: '1 flaske (330 ml)',
-      portionLabelEn: '1 bottle (330 ml)',
-      questionProfile: QuestionProfile.beverage,
-      aliases: ['proteinshake', 'whey', 'shake', 'protein'],
-      barcode: '5701234000080',
-      visualPrototype: [0.14, 0.22, 0.04, 0.44, 0.74, 0.14, 0.48, 0.22, 0.74, 0.30, 0.26, 0.70, 0.20, 0.28, 0.22, 0.62],
-    ),
+    ..._extraFoodItems,
   ];
 
-  static FoodItem? findById(String id) {
-    for (final item in items) {
-      if (item.id == id) return item;
+  static final List<FoodItem> _extraVisualItems = <FoodItem>[];
+  static final List<FoodItem> _fridaItems = <FoodItem>[];
+  static final Map<String, FoodItem> _byIdCache = <String, FoodItem>{};
+
+  static void _rebuildCache() {
+    _byIdCache
+      ..clear()
+      ..addEntries(items.map((e) => MapEntry(e.id, e)))
+      ..addEntries(_extraVisualItems.map((e) => MapEntry(e.id, e)))
+      ..addEntries(_fridaItems.map((e) => MapEntry(e.id, e)));
+  }
+
+  static List<FoodItem> get allVisualItems =>
+      <FoodItem>[...items, ..._extraVisualItems];
+
+  static int get fridaCount => _fridaItems.length;
+
+  static int get totalCatalogCount =>
+      items.length + _extraVisualItems.length + _fridaItems.length;
+
+  /// Pure-Dart loader for `assets/data/visual_food_catalog.json` (62 extra visual foods).
+  static int registerVisualItemsJson(String rawJson) {
+    final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+    final list = (decoded['items'] as List<dynamic>? ?? const []);
+    final coreIds = items.map((e) => e.id).toSet();
+    final parsed = <FoodItem>[];
+    const zeroProto = <double>[
+      0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.5, 0.4,
+      0.5, 0.4, 0.4, 0.6, 0.5, 0.5, 0.4, 0.4,
+    ];
+    for (final raw in list) {
+      if (raw is! Map<String, dynamic>) continue;
+      final id = (raw['id'] as String?) ?? '';
+      if (id.isEmpty || coreIds.contains(id)) continue;
+      parsed.add(
+        FoodItem(
+          id: id,
+          nameDa: (raw['nameDa'] as String?) ?? id,
+          nameEn: (raw['nameEn'] as String?) ?? id,
+          category: _parseCategory(raw['category'] as String?),
+          per100g: NutritionMacros.sanitized(
+            kcal: (raw['kcal'] as num?)?.toDouble() ?? 0,
+            proteinG: (raw['proteinG'] as num?)?.toDouble() ?? 0,
+            carbsG: (raw['carbsG'] as num?)?.toDouble() ?? 0,
+            fatG: (raw['fatG'] as num?)?.toDouble() ?? 0,
+            fiberG: (raw['fiberG'] as num?)?.toDouble() ?? 0,
+          ),
+          defaultPortionG: (raw['defaultPortionG'] as num?)?.toDouble() ?? 100,
+          portionLabelDa: (raw['portionLabelDa'] as String?) ?? '100 g',
+          portionLabelEn: (raw['portionLabelEn'] as String?) ?? '100 g',
+          questionProfile: _parseProfile(raw['questionProfile'] as String?),
+          aliases: ((raw['aliases'] as List<dynamic>?) ?? const [])
+              .map((e) => e.toString())
+              .toList(),
+          hasHighCalorieVariance: (raw['hasHighCalorieVariance'] as bool?) ?? false,
+          visualPrototype: zeroProto,
+        ),
+      );
     }
-    return null;
+    _extraVisualItems
+      ..clear()
+      ..addAll(parsed);
+    _rebuildCache();
+    return parsed.length;
+  }
+
+  /// Pure-Dart loader for `assets/data/dtu_frida_5_5.json` (1,381 official DTU Frida Danish foods, CC BY 4.0).
+  static int registerFridaJson(String rawJson) {
+    final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+    final list = (decoded['items'] as List<dynamic>? ?? const []);
+    final parsed = <FoodItem>[];
+    const zeroProto = <double>[
+      0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.5, 0.4,
+      0.5, 0.4, 0.4, 0.6, 0.5, 0.5, 0.4, 0.4,
+    ];
+    for (final raw in list) {
+      if (raw is! Map<String, dynamic>) continue;
+      final id = (raw['id'] as String?) ?? '';
+      final name = (raw['n'] as String?) ?? '';
+      if (id.isEmpty || name.isEmpty) continue;
+      parsed.add(
+        FoodItem(
+          id: id,
+          nameDa: name,
+          nameEn: name,
+          category: _inferFridaCategory(name),
+          per100g: NutritionMacros.sanitized(
+            kcal: (raw['k'] as num?)?.toDouble() ?? 0,
+            proteinG: (raw['p'] as num?)?.toDouble() ?? 0,
+            carbsG: (raw['c'] as num?)?.toDouble() ?? 0,
+            fatG: (raw['f'] as num?)?.toDouble() ?? 0,
+            fiberG: (raw['fi'] as num?)?.toDouble() ?? 0,
+          ),
+          defaultPortionG: 100,
+          portionLabelDa: '100 g (DTU Frida)',
+          portionLabelEn: '100 g (DTU Frida)',
+          questionProfile: QuestionProfile.fruitOrSimple,
+          aliases: const ['frida', 'dtu'],
+          visualPrototype: zeroProto,
+        ),
+      );
+    }
+    _fridaItems
+      ..clear()
+      ..addAll(parsed);
+    _rebuildCache();
+    return parsed.length;
+  }
+
+  static FoodCategory _parseCategory(String? raw) {
+    for (final c in FoodCategory.values) {
+      if (c.name == raw) return c;
+    }
+    return FoodCategory.compositeMeal;
+  }
+
+  static QuestionProfile _parseProfile(String? raw) {
+    for (final p in QuestionProfile.values) {
+      if (p.name == raw) return p;
+    }
+    return QuestionProfile.cookedDish;
+  }
+
+  static FoodCategory _inferFridaCategory(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('mælk') || lower.contains('ost') || lower.contains('yoghurt') || lower.contains('skyr') || lower.contains('fløde')) {
+      return FoodCategory.dairy;
+    }
+    if (lower.contains('brød') || lower.contains('bolle') || lower.contains('mel') || lower.contains('pasta') || lower.contains('ris') || lower.contains('havre')) {
+      return FoodCategory.breadAndGrains;
+    }
+    if (lower.contains('kylling') || lower.contains('okse') || lower.contains('svin') || lower.contains('laks') || lower.contains('fisk') || lower.contains('torsk') || lower.contains('æg') || lower.contains('reje')) {
+      return FoodCategory.protein;
+    }
+    if (lower.contains('juice') || lower.contains('kaffe') || lower.contains('te,') || lower.contains('øl') || lower.contains('vin') || lower.contains('sodavand') || lower.contains('vand')) {
+      return FoodCategory.drink;
+    }
+    if (lower.contains('kage') || lower.contains('chokolade') || lower.contains('slik') || lower.contains('is,') || lower.contains('kiks') || lower.contains('chips') || lower.contains('nød') || lower.contains('mandel')) {
+      return FoodCategory.snackAndSweet;
+    }
+    return FoodCategory.fruitAndVeg;
+  }
+
+  static FoodItem? findById(String id) {
+    if (_byIdCache.isEmpty) _rebuildCache();
+    return _byIdCache[id];
   }
 
   static FoodItem? findByBarcode(String rawCode) {
@@ -649,19 +919,40 @@ abstract final class LocalFoodLibrary {
     for (final item in items) {
       if (item.barcode == cleaned) return item;
     }
+    for (final item in _extraVisualItems) {
+      if (item.barcode == cleaned) return item;
+    }
     return null;
   }
 
-  static List<FoodItem> search(String query, {FoodCategory? category}) {
+  static List<FoodItem> search(
+    String query, {
+    FoodCategory? category,
+    int maxResults = 80,
+  }) {
     final q = query.trim().toLowerCase();
-    final filtered = items.where((item) {
+    bool matches(FoodItem item) {
       if (category != null && item.category != category) return false;
       if (q.isEmpty) return true;
       if (item.nameDa.toLowerCase().contains(q)) return true;
       if (item.nameEn.toLowerCase().contains(q)) return true;
       if (item.barcode != null && item.barcode!.contains(q)) return true;
       return item.aliases.any((a) => a.toLowerCase().contains(q));
-    }).toList();
-    return filtered;
+    }
+
+    final results = <FoodItem>[];
+    for (final item in items) {
+      if (matches(item)) results.add(item);
+    }
+    for (final item in _extraVisualItems) {
+      if (matches(item)) results.add(item);
+    }
+    if (q.isNotEmpty || category != null) {
+      for (final item in _fridaItems) {
+        if (results.length >= maxResults) break;
+        if (matches(item)) results.add(item);
+      }
+    }
+    return results.length > maxResults ? results.sublist(0, maxResults) : results;
   }
 }

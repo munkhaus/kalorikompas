@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kit_ui/kit_ui.dart';
 
 import '../../../core/domain/tdee_calculator.dart';
+import '../../../core/services/local_vlm_service.dart';
 import '../../../core/state/app_state_controller.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/nutrition_formatters.dart';
@@ -386,6 +387,8 @@ class SettingsScreen extends ConsumerWidget {
                     },
                   ),
                   Divider(height: 1, color: tokens.borderHairline),
+                  _DualEngineAiTile(vlmService: ref.read(localVlmServiceProvider)),
+                  Divider(height: 1, color: tokens.borderHairline),
                   ListTile(
                     leading: Icon(Icons.delete_forever_outlined,
                         color: scheme.error),
@@ -403,9 +406,71 @@ class SettingsScreen extends ConsumerWidget {
                 message: l10n.onboardingWellnessDisclaimer,
                 icon: Icons.health_and_safety_outlined,
               ),
+              const SizedBox(height: 10),
+              Text(
+                l10n.settingsDataAttribution,
+                style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
+              ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DualEngineAiTile extends StatelessWidget {
+  const _DualEngineAiTile({required this.vlmService});
+  final LocalVlmService vlmService;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final tokens = AppDesignTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_outlined, color: scheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l10n.settingsAiEngineTitle,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+            decoration: BoxDecoration(
+              color: tokens.surfaceCanvas,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tokens.borderHairline),
+            ),
+            child: Text(
+              l10n.settingsAiEngineFast,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: scheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.settingsAiEngineFastNote,
+            style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
+          ),
+        ],
       ),
     );
   }

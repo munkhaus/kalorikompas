@@ -251,6 +251,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Test recognition, clarifying questions, and photo coaching offline.';
 
   @override
+  String get sampleGrapes => 'Grapes';
+
+  @override
+  String get sampleMandarin => 'Mandarin / orange';
+
+  @override
   String get sampleSalad => 'Green salad w. feta';
 
   @override
@@ -276,6 +282,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memoryMatchBadge => 'Recognized from your personal meal memory';
+
+  @override
+  String get neuralDetectedPrefix => 'On-device MobileCLIP AI saw';
+
+  @override
+  String get photoCoachNotFood =>
+      'This does not look like food. Try taking a closer photo of the food itself, or search directly in the food library.';
 
   @override
   String get photoCoachTooDark =>
@@ -519,4 +532,76 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAction => 'Delete';
+
+  @override
+  String get scanModeBarcode => 'Barcode';
+
+  @override
+  String get barcodeTitle => 'Scan barcode (EAN-13 / UPC)';
+
+  @override
+  String get barcodeSubtitle =>
+      'Looks up offline food catalog and Open Food Facts — exact nutrition straight from the package.';
+
+  @override
+  String get barcodeStartCamera => 'Start barcode camera';
+
+  @override
+  String get barcodeStopCamera => 'Stop camera';
+
+  @override
+  String get barcodeManualHint => 'Or type EAN-13 (e.g. 5701234567890)';
+
+  @override
+  String get barcodeLookupBtn => 'Look up';
+
+  @override
+  String get barcodeOfflineBadge => 'Offline catalog';
+
+  @override
+  String get barcodeOnlineBadge => 'Open Food Facts';
+
+  @override
+  String get plateItemsTitle => 'Multiple items on plate';
+
+  @override
+  String get plateItemsSubtitle => 'Adjust grams per item or add extra sides.';
+
+  @override
+  String get addSideItemAction => '+ Add side item';
+
+  @override
+  String get logAllPlateItems => 'Log entire meal';
+
+  @override
+  String get gramSliderLabel => 'Portion';
+
+  @override
+  String get libraryCatalogCount => 'foods (incl. DTU Frida 5.5)';
+
+  @override
+  String get photoTapToFocusHint => 'Tap any food item on the photo to focus';
+
+  @override
+  String get settingsAiEngineTitle =>
+      'Local AI engine (100% offline · 0 downloads)';
+
+  @override
+  String get settingsAiEngineFast =>
+      '3-Engine + OCR (FoodSeg103 + ML Kit + MobileCLIP2-S2)';
+
+  @override
+  String get settingsAiEngineFastNote =>
+      '100% offline in app (0 extra downloads) · 178 visual dishes + 103-class detector + packaging OCR + 1,381 DTU Frida foods.';
+
+  @override
+  String get settingsAiEngineVlm => 'Bundled on-device AI only';
+
+  @override
+  String get settingsAiEngineVlmNote =>
+      'No extra downloads required — all food recognition runs directly on your phone.';
+
+  @override
+  String get settingsDataAttribution =>
+      'Nutrition data: DTU Food Institute Frida 5.5 (CC BY 4.0) & Open Food Facts (ODbL).';
 }

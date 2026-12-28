@@ -63,7 +63,7 @@ import 'app_localizations_en.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -86,16 +86,16 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('da'),
-    Locale('en')
+    Locale('en'),
   ];
 
   /// No description provided for @appTitle.
@@ -554,6 +554,18 @@ abstract class AppLocalizations {
   /// **'Test genkendelse, usikkerhedsspørgsmål og billed-coaching offline.'**
   String get scanDemoSubtitle;
 
+  /// No description provided for @sampleGrapes.
+  ///
+  /// In da, this message translates to:
+  /// **'Vindruer'**
+  String get sampleGrapes;
+
+  /// No description provided for @sampleMandarin.
+  ///
+  /// In da, this message translates to:
+  /// **'Mandarin / appelsin'**
+  String get sampleMandarin;
+
   /// No description provided for @sampleSalad.
   ///
   /// In da, this message translates to:
@@ -607,6 +619,18 @@ abstract class AppLocalizations {
   /// In da, this message translates to:
   /// **'Genkendt fra din måltidshukommelse'**
   String get memoryMatchBadge;
+
+  /// No description provided for @neuralDetectedPrefix.
+  ///
+  /// In da, this message translates to:
+  /// **'Lokal MobileCLIP AI så'**
+  String get neuralDetectedPrefix;
+
+  /// No description provided for @photoCoachNotFood.
+  ///
+  /// In da, this message translates to:
+  /// **'Det ligner ikke mad på billedet. Prøv et nærbillede af selve maden, eller søg direkte i fødevarebiblioteket.'**
+  String get photoCoachNotFood;
 
   /// No description provided for @photoCoachTooDark.
   ///
@@ -1069,6 +1093,138 @@ abstract class AppLocalizations {
   /// In da, this message translates to:
   /// **'Slet'**
   String get deleteAction;
+
+  /// No description provided for @scanModeBarcode.
+  ///
+  /// In da, this message translates to:
+  /// **'Stregkode'**
+  String get scanModeBarcode;
+
+  /// No description provided for @barcodeTitle.
+  ///
+  /// In da, this message translates to:
+  /// **'Scan stregkode (EAN-13 / UPC)'**
+  String get barcodeTitle;
+
+  /// No description provided for @barcodeSubtitle.
+  ///
+  /// In da, this message translates to:
+  /// **'Slår op i offline fødevarebibliotek og Open Food Facts — eksakte næringsværdier fra pakken.'**
+  String get barcodeSubtitle;
+
+  /// No description provided for @barcodeStartCamera.
+  ///
+  /// In da, this message translates to:
+  /// **'Start stregkodekamera'**
+  String get barcodeStartCamera;
+
+  /// No description provided for @barcodeStopCamera.
+  ///
+  /// In da, this message translates to:
+  /// **'Stop kamera'**
+  String get barcodeStopCamera;
+
+  /// No description provided for @barcodeManualHint.
+  ///
+  /// In da, this message translates to:
+  /// **'Eller indtast EAN-13 (fx 5701234567890)'**
+  String get barcodeManualHint;
+
+  /// No description provided for @barcodeLookupBtn.
+  ///
+  /// In da, this message translates to:
+  /// **'Slå op'**
+  String get barcodeLookupBtn;
+
+  /// No description provided for @barcodeOfflineBadge.
+  ///
+  /// In da, this message translates to:
+  /// **'Offline bibliotek'**
+  String get barcodeOfflineBadge;
+
+  /// No description provided for @barcodeOnlineBadge.
+  ///
+  /// In da, this message translates to:
+  /// **'Open Food Facts'**
+  String get barcodeOnlineBadge;
+
+  /// No description provided for @plateItemsTitle.
+  ///
+  /// In da, this message translates to:
+  /// **'Flere varer på tallerkenen'**
+  String get plateItemsTitle;
+
+  /// No description provided for @plateItemsSubtitle.
+  ///
+  /// In da, this message translates to:
+  /// **'Justér gram pr. vare eller tilføj ekstra tilbehør.'**
+  String get plateItemsSubtitle;
+
+  /// No description provided for @addSideItemAction.
+  ///
+  /// In da, this message translates to:
+  /// **'+ Tilføj tilbehør'**
+  String get addSideItemAction;
+
+  /// No description provided for @logAllPlateItems.
+  ///
+  /// In da, this message translates to:
+  /// **'Log hele måltidet'**
+  String get logAllPlateItems;
+
+  /// No description provided for @gramSliderLabel.
+  ///
+  /// In da, this message translates to:
+  /// **'Mængde'**
+  String get gramSliderLabel;
+
+  /// No description provided for @libraryCatalogCount.
+  ///
+  /// In da, this message translates to:
+  /// **'fødevarer (inkl. DTU Frida 5.5)'**
+  String get libraryCatalogCount;
+
+  /// No description provided for @photoTapToFocusHint.
+  ///
+  /// In da, this message translates to:
+  /// **'Tryk på en madvare på billedet for at fokusere'**
+  String get photoTapToFocusHint;
+
+  /// No description provided for @settingsAiEngineTitle.
+  ///
+  /// In da, this message translates to:
+  /// **'Lokal AI-motor (100% offline · 0 downloads)'**
+  String get settingsAiEngineTitle;
+
+  /// No description provided for @settingsAiEngineFast.
+  ///
+  /// In da, this message translates to:
+  /// **'3-Engine + OCR (FoodSeg103 + ML Kit + MobileCLIP2-S2)'**
+  String get settingsAiEngineFast;
+
+  /// No description provided for @settingsAiEngineFastNote.
+  ///
+  /// In da, this message translates to:
+  /// **'100% offline i appen (0 ekstra downloads) · 178 visuelle retter + 103-kl. detektor + emballage-OCR + 1.381 DTU Frida-fødevarer.'**
+  String get settingsAiEngineFastNote;
+
+  /// No description provided for @settingsAiEngineVlm.
+  ///
+  /// In da, this message translates to:
+  /// **'Kun bundlet lokal AI aktiv'**
+  String get settingsAiEngineVlm;
+
+  /// No description provided for @settingsAiEngineVlmNote.
+  ///
+  /// In da, this message translates to:
+  /// **'Ingen store downloads påkrævet — al madgenkendelse kører direkte på telefonen.'**
+  String get settingsAiEngineVlmNote;
+
+  /// No description provided for @settingsDataAttribution.
+  ///
+  /// In da, this message translates to:
+  /// **'Ernæringsdata: DTU Fødevareinstituttet Frida 5.5 (CC BY 4.0) og Open Food Facts (ODbL).'**
+  String get settingsDataAttribution;
 }
 
 class _AppLocalizationsDelegate
@@ -1098,8 +1254,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }
