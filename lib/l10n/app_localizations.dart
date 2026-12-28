@@ -1184,34 +1184,40 @@ abstract class AppLocalizations {
   /// **'fødevarer (inkl. DTU Frida 5.5)'**
   String get libraryCatalogCount;
 
+  /// No description provided for @photoTapToFocusHint.
+  ///
+  /// In da, this message translates to:
+  /// **'Tryk på en madvare på billedet for at fokusere'**
+  String get photoTapToFocusHint;
+
   /// No description provided for @settingsAiEngineTitle.
   ///
   /// In da, this message translates to:
-  /// **'Lokal AI-motor (Dual-Engine)'**
+  /// **'Lokal AI-motor (100% offline · 0 downloads)'**
   String get settingsAiEngineTitle;
 
   /// No description provided for @settingsAiEngineFast.
   ///
   /// In da, this message translates to:
-  /// **'Two-Stage (FoodSeg103 + MobileCLIP2-S2)'**
+  /// **'3-Engine Ensemble (FoodSeg103 + ML Kit + MobileCLIP2-S2)'**
   String get settingsAiEngineFast;
 
   /// No description provided for @settingsAiEngineFastNote.
   ///
   /// In da, this message translates to:
-  /// **'100% offline i appen (0 ekstra downloads) · 104-kl. mad-detektor + 35M MobileCLIP2-S2 + 1.381 DTU Frida-fødevarer.'**
+  /// **'100% offline i appen (0 ekstra downloads) · 103-kl. mad-detektor + Google ML Kit 400-kl. + 35M MobileCLIP2-S2 + 1.381 DTU Frida-fødevarer.'**
   String get settingsAiEngineFastNote;
 
   /// No description provided for @settingsAiEngineVlm.
   ///
   /// In da, this message translates to:
-  /// **'Dyb Lokal VLM (Gemma 3n E2B · Wi-Fi pakke)'**
+  /// **'Kun bundlet lokal AI aktiv'**
   String get settingsAiEngineVlm;
 
   /// No description provided for @settingsAiEngineVlmNote.
   ///
   /// In da, this message translates to:
-  /// **'Valgfri stor lokal model til komplekse måltider. Falder automatisk tilbage til Hurtig Two-Stage indtil hentet.'**
+  /// **'Ingen store downloads påkrævet — al madgenkendelse kører direkte på telefonen.'**
   String get settingsAiEngineVlmNote;
 
   /// No description provided for @settingsDataAttribution.

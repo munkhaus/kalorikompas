@@ -188,10 +188,11 @@
   "logAllPlateItems": "Log entire meal",
   "gramSliderLabel": "Portion",
   "libraryCatalogCount": "foods (incl. DTU Frida 5.5)",
-  "settingsAiEngineTitle": "Local AI engine (Dual-Engine)",
-  "settingsAiEngineFast": "Two-Stage (FoodSeg103 + MobileCLIP2-S2)",
-  "settingsAiEngineFastNote": "100% offline in app (0 extra downloads) · 104-class food detector + 35M MobileCLIP2-S2 + 1,381 DTU Frida foods.",
-  "settingsAiEngineVlm": "Deep Local VLM (Gemma 3n E2B · Wi-Fi pack)",
-  "settingsAiEngineVlmNote": "Optional on-device multimodal pack for complex meals. Automatically uses Fast Two-Stage until downloaded.",
+  "photoTapToFocusHint": "Tap any food item on the photo to focus",
+  "settingsAiEngineTitle": "Local AI engine (100% offline · 0 downloads)",
+  "settingsAiEngineFast": "3-Engine Ensemble (FoodSeg103 + ML Kit + MobileCLIP2-S2)",
+  "settingsAiEngineFastNote": "100% offline in app (0 extra downloads) · 103-class food detector + Google ML Kit 400-class + 35M MobileCLIP2-S2 + 1,381 DTU Frida foods.",
+  "settingsAiEngineVlm": "Bundled on-device AI only",
+  "settingsAiEngineVlmNote": "No extra downloads required — all food recognition runs directly on your phone.",
   "settingsDataAttribution": "Nutrition data: DTU Food Institute Frida 5.5 (CC BY 4.0) & Open Food Facts (ODbL)."
 }

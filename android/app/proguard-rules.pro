@@ -3,4 +3,6 @@
 # in release builds, causing immediate native JNI crashes when running MobileCLIP inference.
 -keep class ai.onnxruntime.** { *; }
 -keep class com.masicai.flutteronnxruntime.** { *; }
+-keep class com.google.mlkit.** { *; }
 -dontwarn ai.onnxruntime.**
+-dontwarn com.google.mlkit.**

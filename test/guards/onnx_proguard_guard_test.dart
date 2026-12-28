@@ -9,6 +9,7 @@ void main() {
     final rules = proguard.readAsStringSync();
     expect(rules, contains('-keep class ai.onnxruntime.** { *; }'));
     expect(rules, contains('-keep class com.masicai.flutteronnxruntime.** { *; }'));
+    expect(rules, contains('-keep class com.google.mlkit.** { *; }'));
 
     final gradle = File('android/app/build.gradle.kts').readAsStringSync();
     expect(gradle, contains('proguard-rules.pro'));

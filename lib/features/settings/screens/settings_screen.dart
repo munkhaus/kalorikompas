@@ -419,43 +419,15 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-class _DualEngineAiTile extends StatefulWidget {
+class _DualEngineAiTile extends StatelessWidget {
   const _DualEngineAiTile({required this.vlmService});
   final LocalVlmService vlmService;
-
-  @override
-  State<_DualEngineAiTile> createState() => _DualEngineAiTileState();
-}
-
-class _DualEngineAiTileState extends State<_DualEngineAiTile> {
-  LocalAiEngineMode _mode = LocalAiEngineMode.fastTwoStage;
-  bool _packDownloaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final status = await widget.vlmService.loadStatus();
-    if (!mounted) return;
-    setState(() {
-      _mode = status.mode;
-      _packDownloaded = status.packDownloaded;
-    });
-  }
-
-  Future<void> _selectMode(LocalAiEngineMode mode) async {
-    await widget.vlmService.setMode(mode);
-    if (!mounted) return;
-    setState(() => _mode = mode);
-  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final tokens = AppDesignTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsetsDirectional.all(16),
       child: Column(
@@ -463,7 +435,7 @@ class _DualEngineAiTileState extends State<_DualEngineAiTile> {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome_outlined),
+              Icon(Icons.auto_awesome_outlined, color: scheme.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -476,28 +448,26 @@ class _DualEngineAiTileState extends State<_DualEngineAiTile> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: Text(l10n.settingsAiEngineFast),
-                selected: _mode == LocalAiEngineMode.fastTwoStage,
-                onSelected: (_) => _selectMode(LocalAiEngineMode.fastTwoStage),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+            decoration: BoxDecoration(
+              color: tokens.surfaceCanvas,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tokens.borderHairline),
+            ),
+            child: Text(
+              l10n.settingsAiEngineFast,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: scheme.primary,
               ),
-              ChoiceChip(
-                label: Text(l10n.settingsAiEngineVlm),
-                selected: _mode == LocalAiEngineMode.deepLocalVlm,
-                onSelected: (_) => _selectMode(LocalAiEngineMode.deepLocalVlm),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 8),
           Text(
-            _mode == LocalAiEngineMode.fastTwoStage
-                ? l10n.settingsAiEngineFastNote
-                : '${l10n.settingsAiEngineVlmNote}${_packDownloaded ? '' : ' (~${LocalVlmService.estimatedPackSizeMb} MB)'}',
+            l10n.settingsAiEngineFastNote,
             style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
           ),
         ],

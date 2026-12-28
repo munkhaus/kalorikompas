@@ -582,22 +582,27 @@ class AppLocalizationsDa extends AppLocalizations {
   String get libraryCatalogCount => 'fødevarer (inkl. DTU Frida 5.5)';
 
   @override
-  String get settingsAiEngineTitle => 'Lokal AI-motor (Dual-Engine)';
+  String get photoTapToFocusHint =>
+      'Tryk på en madvare på billedet for at fokusere';
 
   @override
-  String get settingsAiEngineFast => 'Two-Stage (FoodSeg103 + MobileCLIP2-S2)';
+  String get settingsAiEngineTitle =>
+      'Lokal AI-motor (100% offline · 0 downloads)';
+
+  @override
+  String get settingsAiEngineFast =>
+      '3-Engine Ensemble (FoodSeg103 + ML Kit + MobileCLIP2-S2)';
 
   @override
   String get settingsAiEngineFastNote =>
-      '100% offline i appen (0 ekstra downloads) · 104-kl. mad-detektor + 35M MobileCLIP2-S2 + 1.381 DTU Frida-fødevarer.';
+      '100% offline i appen (0 ekstra downloads) · 103-kl. mad-detektor + Google ML Kit 400-kl. + 35M MobileCLIP2-S2 + 1.381 DTU Frida-fødevarer.';
 
   @override
-  String get settingsAiEngineVlm =>
-      'Dyb Lokal VLM (Gemma 3n E2B · Wi-Fi pakke)';
+  String get settingsAiEngineVlm => 'Kun bundlet lokal AI aktiv';
 
   @override
   String get settingsAiEngineVlmNote =>
-      'Valgfri stor lokal model til komplekse måltider. Falder automatisk tilbage til Hurtig Two-Stage indtil hentet.';
+      'Ingen store downloads påkrævet — al madgenkendelse kører direkte på telefonen.';
 
   @override
   String get settingsDataAttribution =>

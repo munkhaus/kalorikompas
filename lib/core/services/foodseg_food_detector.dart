@@ -1,38 +1,24 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 import 'package:image/image.dart' as img;
 
-/// Normalized bounding box `[0.0 .. 1.0]` detected by Stage-1 [FoodSegFoodDetector].
-class DetectedFoodBox {
-  const DetectedFoodBox({
-    required this.x1,
-    required this.y1,
-    required this.x2,
-    required this.y2,
-    required this.score,
-    required this.label,
-  });
+import '../domain/food_ensemble_fusion.dart';
 
-  final double x1;
-  final double y1;
-  final double x2;
-  final double y2;
-  final double score;
-  final String label;
+export '../domain/food_ensemble_fusion.dart' show DetectedFoodBox;
 
-  double get width => (x2 - x1).clamp(0.0, 1.0);
-  double get height => (y2 - y1).clamp(0.0, 1.0);
-  double get area => width * height;
-}
-
-/// Stage-1 104-Class Food-Trained Detector (`FoodSeg103`, `7.1 MB` WFP16 ONNX).
+/// Stage-1 103-Class Food-Trained Detector (`FoodSeg103`, `7.1 MB` WFP16 ONNX).
 ///
-/// Unlike COCO detectors (which only know 10 food classes), this model was trained
-/// specifically on all 103 FoodSeg103 food & drink categories (grapes, citrus, bread,
-/// meats, fish, salads, pasta, bowls, drinks, etc.), achieving 100% (18/18) recall on
-/// cluttered dining tables/tablecloths while returning 0 boxes on empty wood/cloth/keyboards.
+/// Trained specifically on all 103 FoodSeg103 food & drink categories (`1..103`;
+/// class `0 = background` is explicitly skipped!), returning both exact normalized
+/// bounding boxes AND real FoodSeg103 class IDs/names for 3-engine ensemble fusion.
+///
+/// Uses native Flutter Skia `ui.instantiateImageCodec` for ~10 ms hardware decode
+/// + letterbox resize on Android/iOS (with pure-Dart fallback for headless tests)
+/// and keeps the lightweight 7.1 MB ONNX session warm across scans for instant
+/// repeated detections without cold-load stalls.
 class FoodSegFoodDetector {
   static const String modelAsset = 'assets/models/foodseg103_detector_fp16.onnx';
   static const int inputSize = 768;
@@ -54,7 +40,8 @@ class FoodSegFoodDetector {
         _session = await _ort.createSessionFromAsset(
           modelAsset,
           options: OrtSessionOptions(
-            intraOpNumThreads: 2,
+            intraOpNumThreads: 4,
+            interOpNumThreads: 1,
             providers: const [OrtProvider.CPU],
             sessionConfigs: const {'mlas.disable_kleidiai': '1'},
           ),
@@ -63,7 +50,8 @@ class FoodSegFoodDetector {
         _session = await _ort.createSessionFromAsset(
           modelAsset,
           options: OrtSessionOptions(
-            intraOpNumThreads: 2,
+            intraOpNumThreads: 4,
+            interOpNumThreads: 1,
             providers: const [OrtProvider.CPU],
           ),
         );
@@ -75,11 +63,37 @@ class FoodSegFoodDetector {
     }
   }
 
-  /// Runs Stage-1 FoodSeg103 food localization and returns up to [maxBoxes]
-  /// non-overlapping food bounding boxes in normalized `[0..1]` image coordinates.
+  /// Fast native-decoded path: uses Skia `ui.instantiateImageCodec` directly to
+  /// letterbox-resize encoded JPEG/PNG bytes to `(nw, nh)` in ~10 ms on mobile.
+  Future<List<DetectedFoodBox>> detectFoodBoxesFromBytes(
+    Uint8List rawBytes, {
+    required int naturalWidth,
+    required int naturalHeight,
+    double scoreThreshold = 0.26,
+    int maxBoxes = 4,
+  }) async {
+    final ready = await ensureInitialized();
+    final session = _session;
+    if (!ready || session == null || rawBytes.isEmpty) return const [];
+
+    final prep = await _preprocessLetterboxNative(
+      rawBytes,
+      naturalWidth: naturalWidth,
+      naturalHeight: naturalHeight,
+    );
+    if (prep == null) return const [];
+    return _runDetection(
+      session: session,
+      prep: prep,
+      scoreThreshold: scoreThreshold,
+      maxBoxes: maxBoxes,
+    );
+  }
+
+  /// Runs Stage-1 FoodSeg103 food localization on an already-decoded [img.Image].
   Future<List<DetectedFoodBox>> detectFoodBoxes(
     img.Image oriented, {
-    double scoreThreshold = 0.25,
+    double scoreThreshold = 0.26,
     int maxBoxes = 4,
   }) async {
     final ready = await ensureInitialized();
@@ -87,6 +101,20 @@ class FoodSegFoodDetector {
     if (!ready || session == null) return const [];
 
     final prep = _preprocessLetterbox(oriented);
+    return _runDetection(
+      session: session,
+      prep: prep,
+      scoreThreshold: scoreThreshold,
+      maxBoxes: maxBoxes,
+    );
+  }
+
+  Future<List<DetectedFoodBox>> _runDetection({
+    required OrtSession session,
+    required ({Float32List nchw, int nw, int nh, int padX, int padY}) prep,
+    required double scoreThreshold,
+    required int maxBoxes,
+  }) async {
     OrtValue? inputTensor;
     Map<String, OrtValue>? outputs;
     try {
@@ -97,7 +125,7 @@ class FoodSegFoodDetector {
       outputs = await session.run({'images': inputTensor});
       final outTensor = outputs['output0'] ?? outputs.values.first;
       final flat = await outTensor.asFlattenedList();
-      return _decodeOutput0(
+      return decodeOutput0(
         flat: flat,
         nw: prep.nw,
         nh: prep.nh,
@@ -120,6 +148,71 @@ class FoodSegFoodDetector {
     }
   }
 
+  static Future<({Float32List nchw, int nw, int nh, int padX, int padY})?>
+      _preprocessLetterboxNative(
+    Uint8List rawBytes, {
+    required int naturalWidth,
+    required int naturalHeight,
+  }) async {
+    final w = math.max(1, naturalWidth);
+    final h = math.max(1, naturalHeight);
+    final scale = math.min(inputSize / w, inputSize / h);
+    final nw = math.max(1, (w * scale).round()).clamp(1, inputSize);
+    final nh = math.max(1, (h * scale).round()).clamp(1, inputSize);
+
+    ui.Codec? codec;
+    ui.FrameInfo? frame;
+    try {
+      codec = await ui.instantiateImageCodec(
+        rawBytes,
+        targetWidth: nw,
+        targetHeight: nh,
+      );
+      frame = await codec.getNextFrame();
+      final byteData = await frame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      if (byteData == null) return null;
+
+      final pixels = byteData.buffer.asUint8List();
+      final actualW = frame.image.width;
+      final actualH = frame.image.height;
+      if (pixels.length < actualW * actualH * 4) return null;
+
+      final realPadX = (inputSize - actualW) ~/ 2;
+      final realPadY = (inputSize - actualH) ~/ 2;
+      const planeSize = inputSize * inputSize;
+      const fillVal = 114.0 / 255.0;
+      const inv255 = 1.0 / 255.0;
+      final out = Float32List(3 * planeSize)
+        ..fillRange(0, 3 * planeSize, fillVal);
+
+      for (var y = 0; y < actualH; y++) {
+        final dstRow = (y + realPadY) * inputSize + realPadX;
+        final srcRow = y * actualW;
+        for (var x = 0; x < actualW; x++) {
+          final srcOff = (srcRow + x) * 4;
+          final pos = dstRow + x;
+          out[pos] = pixels[srcOff] * inv255;
+          out[planeSize + pos] = pixels[srcOff + 1] * inv255;
+          out[2 * planeSize + pos] = pixels[srcOff + 2] * inv255;
+        }
+      }
+      return (
+        nchw: out,
+        nw: actualW,
+        nh: actualH,
+        padX: realPadX,
+        padY: realPadY,
+      );
+    } on Object {
+      return null;
+    } finally {
+      frame?.image.dispose();
+      codec?.dispose();
+    }
+  }
+
   static ({Float32List nchw, int nw, int nh, int padX, int padY})
       _preprocessLetterbox(img.Image oriented) {
     final w = math.max(1, oriented.width);
@@ -139,7 +232,8 @@ class FoodSegFoodDetector {
 
     const planeSize = inputSize * inputSize;
     const fillVal = 114.0 / 255.0;
-    final out = Float32List(3 * planeSize)..fillRange(0, 3 * planeSize, fillVal);
+    final out = Float32List(3 * planeSize)
+      ..fillRange(0, 3 * planeSize, fillVal);
 
     for (var y = 0; y < nh; y++) {
       final dstRow = (y + padY) * inputSize + padX;
@@ -155,7 +249,10 @@ class FoodSegFoodDetector {
   }
 
   /// Decodes `[1, 140, 12096]` FoodSeg103 detection tensor (`4 box + 104 classes + 32 mask coeffs`).
-  static List<DetectedFoodBox> _decodeOutput0({
+  ///
+  /// Explicitly skips class `0` (`background`) and preserves the true FoodSeg103
+  /// `classId` (`1..103`) and human-readable `label` for 3-engine ensemble fusion.
+  static List<DetectedFoodBox> decodeOutput0({
     required List<dynamic> flat,
     required int nw,
     required int nh,
@@ -167,18 +264,24 @@ class FoodSegFoodDetector {
     const numCols = _numProposals;
     if (flat.length < (4 + _numFoodClasses) * numCols) return const [];
 
-    final rawBoxes = <DetectedFoodBox>[];
-    for (var col = 0; col < numCols; col++) {
-      var bestScore = scoreThreshold;
-      var bestCls = -1;
-      for (var c = 0; c < _numFoodClasses; c++) {
-        final s = (flat[(4 + c) * numCols + col] as num).toDouble();
-        if (s > bestScore) {
-          bestScore = s;
-          bestCls = c;
+    // Fast column-major scan over real food classes 1..103 (skipping class 0 = background).
+    final bestScores = Float32List(numCols);
+    final bestClasses = Int16List(numCols);
+    for (var c = 1; c < _numFoodClasses; c++) {
+      final rowOff = (4 + c) * numCols;
+      for (var col = 0; col < numCols; col++) {
+        final s = (flat[rowOff + col] as num).toDouble();
+        if (s > scoreThreshold && s > bestScores[col]) {
+          bestScores[col] = s;
+          bestClasses[col] = c;
         }
       }
-      if (bestCls < 0) continue;
+    }
+
+    final rawBoxes = <DetectedFoodBox>[];
+    for (var col = 0; col < numCols; col++) {
+      final bestCls = bestClasses[col];
+      if (bestCls <= 0) continue;
 
       final cx = (flat[col] as num).toDouble();
       final cy = (flat[numCols + col] as num).toDouble();
@@ -191,14 +294,17 @@ class FoodSegFoodDetector {
       final y2 = ((cy + bh * 0.5 - padY) / nh).clamp(0.0, 1.0);
 
       if ((x2 - x1) < 0.05 || (y2 - y1) < 0.05) continue;
+      final clsName = FoodEnsembleFusion.foodSegClassName(bestCls);
       rawBoxes.add(
         DetectedFoodBox(
           x1: x1,
           y1: y1,
           x2: x2,
           y2: y2,
-          score: bestScore,
-          label: 'food_$bestCls',
+          score: bestScores[col].toDouble(),
+          label: clsName.isNotEmpty ? clsName : 'food_$bestCls',
+          classId: bestCls,
+          source: 'foodseg103',
         ),
       );
     }

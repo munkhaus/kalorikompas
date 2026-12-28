@@ -50,7 +50,8 @@ class MobileClipFoodClassifier {
         _session = await _ort.createSessionFromAsset(
           modelAsset,
           options: OrtSessionOptions(
-            intraOpNumThreads: 2,
+            intraOpNumThreads: 4,
+            interOpNumThreads: 1,
             providers: const [OrtProvider.CPU],
             sessionConfigs: const {'mlas.disable_kleidiai': '1'},
           ),
@@ -60,7 +61,8 @@ class MobileClipFoodClassifier {
         _session = await _ort.createSessionFromAsset(
           modelAsset,
           options: OrtSessionOptions(
-            intraOpNumThreads: 2,
+            intraOpNumThreads: 4,
+            interOpNumThreads: 1,
             providers: const [OrtProvider.CPU],
           ),
         );
@@ -105,6 +107,30 @@ class MobileClipFoodClassifier {
 
     final crops = <Float32List>[
       for (final box in boxes) preprocessBoxToNchw(oriented, box),
+    ];
+    final vectors = await _encodeCropsWithFallback(session, crops);
+    if (vectors == null || vectors.isEmpty) return null;
+    _lastError = null;
+    return (embeddings: vectors, index: idx);
+  }
+
+  /// Fast (~80 ms) 2-crop focused encoding centered on a user-tapped `(normX, normY)`
+  /// point on the captured photo (tight 40% + medium 60% crop around the tapped food).
+  Future<({List<List<double>> embeddings, ClipFoodIndex index})?> embedFocusedPoint(
+    img.Image oriented, {
+    required double normX,
+    required double normY,
+  }) async {
+    final ready = await ensureInitialized();
+    final session = _session;
+    final idx = _index;
+    if (!ready || session == null || idx == null) return null;
+
+    final cx = normX.clamp(0.10, 0.90);
+    final cy = normY.clamp(0.10, 0.90);
+    final crops = <Float32List>[
+      preprocessCropToNchw(oriented, fraction: 0.42, centerX: cx, centerY: cy),
+      preprocessCropToNchw(oriented, fraction: 0.62, centerX: cx, centerY: cy),
     ];
     final vectors = await _encodeCropsWithFallback(session, crops);
     if (vectors == null || vectors.isEmpty) return null;

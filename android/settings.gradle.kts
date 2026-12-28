@@ -24,3 +24,20 @@ plugins {
 }
 
 include(":app")
+
+gradle.beforeProject {
+    buildscript.configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.jetbrains.kotlin" &&
+                requested.name.startsWith("kotlin-gradle-plugin")
+            ) {
+                useVersion("2.4.20")
+            }
+            if (requested.group == "com.android.tools.build" &&
+                requested.name == "gradle"
+            ) {
+                useVersion("9.3.1")
+            }
+        }
+    }
+}

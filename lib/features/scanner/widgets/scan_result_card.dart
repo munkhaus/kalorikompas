@@ -9,9 +9,11 @@ import '../../../core/domain/nutrition_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/nutrition_formatters.dart';
+import 'food_box_photo_overlay.dart';
 
 /// Displays an active Local AI [FoodScanEstimate] with:
-/// - Active Dual-Engine badge (`Two-Stage NanoDet + MobileCLIP2-S0`)
+/// - Interactive Rydde-style [FoodBoxPhotoOverlay] (bounding boxes + tap-to-focus)
+/// - Active 3-Engine badge (`FoodSeg103 + ML Kit + MobileCLIP2-S2`) + inference ms
 /// - Live portion gram slider (`10 g – 800 g`)
 /// - Multi-item plate breakdown + `+ Tilføj tilbehør` catalog picker
 /// - Top-3 visual candidates & tailored clarifying Q&A
@@ -31,6 +33,9 @@ class ScanResultCard extends StatefulWidget {
     required this.onLogSingle,
     required this.onLogPlateItems,
     required this.onSwitchToSearch,
+    this.focusedPoint,
+    this.isFocusing = false,
+    this.onTapPhotoPoint,
   });
 
   final FoodScanEstimate estimate;
@@ -46,6 +51,9 @@ class ScanResultCard extends StatefulWidget {
   final VoidCallback onLogSingle;
   final ValueChanged<List<DetectedPlateItem>> onLogPlateItems;
   final VoidCallback onSwitchToSearch;
+  final Offset? focusedPoint;
+  final bool isFocusing;
+  final void Function(double normX, double normY)? onTapPhotoPoint;
 
   @override
   State<ScanResultCard> createState() => _ScanResultCardState();
@@ -219,14 +227,17 @@ class _ScanResultCardState extends State<ScanResultCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (widget.capturedPhotoBytes != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.memory(
-                  widget.capturedPhotoBytes!,
-                  height: 160,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
+              FoodBoxPhotoOverlay(
+                photoBytes: widget.capturedPhotoBytes!,
+                imageAspectRatio: est.imageAspectRatio,
+                overlayBoxes: est.overlayBoxes,
+                selectedFoodId: est.selectedFood.id,
+                localeCode: widget.localeCode,
+                tapHintLabel: l10n.photoTapToFocusHint,
+                focusedPoint: widget.focusedPoint,
+                isFocusing: widget.isFocusing,
+                onTapBox: widget.onSelectCandidate,
+                onTapPhotoPoint: widget.onTapPhotoPoint,
               ),
               const SizedBox(height: 12),
             ],
@@ -259,7 +270,9 @@ class _ScanResultCardState extends State<ScanResultCard> {
                 ),
                 if (est.activeEngineLabel.isNotEmpty)
                   Text(
-                    '· ${est.activeEngineLabel}',
+                    est.inferenceMs > 0
+                        ? '· ${est.activeEngineLabel} · ${est.inferenceMs} ms'
+                        : '· ${est.activeEngineLabel}',
                     style: TextStyle(fontSize: 12, color: tokens.inkSecondary),
                   ),
               ],

@@ -44,8 +44,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
   late MealSlot _selectedSlot;
   FoodScanEstimate? _activeEstimate;
   Uint8List? _capturedPhotoBytes;
+  Offset? _focusedPoint;
   bool _rememberLocally = true;
   bool _isAnalyzing = false;
+  bool _isFocusing = false;
 
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _ocrController = TextEditingController();
@@ -88,7 +90,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
   }
 
   Future<void> _captureImage(ImageSource source) async {
-    setState(() => _isAnalyzing = true);
+    setState(() {
+      _isAnalyzing = true;
+      _focusedPoint = null;
+    });
     try {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
@@ -108,6 +113,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         setState(() {
           _capturedPhotoBytes = bytes;
           _activeEstimate = estimate;
+          _focusedPoint = null;
           _isAnalyzing = false;
         });
       }
@@ -118,12 +124,41 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
     }
   }
 
+  Future<void> _handleFocusPhotoPoint(double normX, double normY) async {
+    final bytes = _capturedPhotoBytes;
+    final current = _activeEstimate;
+    if (bytes == null || current == null || _isFocusing) return;
+    setState(() {
+      _isFocusing = true;
+      _focusedPoint = Offset(normX, normY);
+    });
+    try {
+      final focused = await ref
+          .read(localFoodAiServiceProvider)
+          .analyzeFocusedPoint(
+            bytes,
+            normX: normX,
+            normY: normY,
+            previous: current,
+          );
+      if (mounted) {
+        setState(() {
+          _activeEstimate = focused;
+          _isFocusing = false;
+        });
+      }
+    } on Object {
+      if (mounted) setState(() => _isFocusing = false);
+    }
+  }
+
   void _runSamplePlate(SamplePlatePreset preset) {
     HapticFeedback.lightImpact();
     final estimate =
         ref.read(localFoodAiServiceProvider).analyzeSamplePlate(preset);
     setState(() {
       _capturedPhotoBytes = null;
+      _focusedPoint = null;
       _activeEstimate = estimate;
       _mode = ScannerMode.ai;
     });
@@ -579,6 +614,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
             useKilojoules: state.useKilojoules,
             useOunces: state.useOunces,
             rememberLocally: _rememberLocally,
+            focusedPoint: _focusedPoint,
+            isFocusing: _isFocusing,
+            onTapPhotoPoint: _handleFocusPhotoPoint,
             onRememberChanged: (v) => setState(() => _rememberLocally = v),
             onSelectCandidate: (food) => setState(() {
               _activeEstimate = aiService.engine.selectCandidate(est, food);

@@ -8,10 +8,11 @@ import 'local_food_ai_engine.dart';
 import 'local_food_library.dart';
 import 'nutrition_models.dart';
 
-/// Pure-Dart MobileCLIP2-S0 KKCL v4 classifier:
+/// Pure-Dart MobileCLIP2-S2 KKCL v4 + 3-Engine Semantic Fusion classifier:
 /// - WiSE-FT Sample-Count-Aware Cosine Linear Head (`classifierWeights`, `classifierBiases`)
 /// - `K = 3` Spherical K-Means Visual Sub-Centers per class (`visualSubCenters`)
 /// - Calibrated 512-D Real-Photo Food-vs-NonFood Logistic Gate + 7 Text Non-Food Anchors
+/// - Stage-1 FoodSeg103 103-class prior + Google ML Kit 400-class semantic fusion
 ///
 /// Binary layout (`assets/models/food_clip_index.bin`, version 4):
 /// - Bytes 0..3: ASCII magic `"KKCL"`
@@ -193,7 +194,7 @@ class ClipFoodIndex {
     required LocalFoodAiEngine engine,
     required List<double> imageEmbedding,
     required ImageQualityReport qualityReport,
-    String activeEngineLabel = 'MobileCLIP2-S0',
+    String activeEngineLabel = 'MobileCLIP2-S2',
   }) {
     return classifyMultiCropEmbeddings(
       engine: engine,
@@ -203,11 +204,18 @@ class ClipFoodIndex {
     );
   }
 
-  /// Classifies a single detected Stage-1 bounding-box embedding into a [DetectedPlateItem].
+  /// Classifies a single detected Stage-1 bounding-box embedding into a [DetectedPlateItem],
+  /// fusing Stage-1 FoodSeg103 class semantics when [box] carries a real food class ID.
   /// Returns `null` if the region looks like non-food (empty table, cloth, hand, etc.).
-  DetectedPlateItem? classifyRegionBox(List<double> rawEmbedding) {
+  DetectedPlateItem? classifyRegionBox(
+    List<double> rawEmbedding, {
+    DetectedFoodBox? box,
+  }) {
     if (rawEmbedding.length != dim || foodCount == 0) return null;
     final emb = PersonalVisualMemoryIndex.normalize(rawEmbedding);
+    final boxPriors = box != null
+        ? FoodEnsembleFusion.computeSingleBoxPrior(foodIds: foodIds, box: box)
+        : const <int, double>{};
 
     var bestIdx = 0;
     var bestScore = -10.0;
@@ -215,7 +223,7 @@ class ClipFoodIndex {
     final scores = List<double>.filled(foodCount, -10.0);
 
     for (var f = 0; f < foodCount; f++) {
-      final combined = _scoreClassOnEmbedding(emb, f);
+      final combined = _scoreClassOnEmbedding(emb, f) + (boxPriors[f] ?? 0.0);
       scores[f] = combined;
       if (combined > bestScore) {
         bestScore = combined;
@@ -239,7 +247,9 @@ class ClipFoodIndex {
       if (dot > nfMax) nfMax = dot;
     }
     final gp = foodGateProbability(emb);
-    if (nfMax > bestRawFood + 0.008 || bestRawFood < 0.135 || gp < gateThreshold) {
+    final hasConfidentStage1 = box != null && box.classId > 0 && box.score >= 0.42;
+    final effectiveGate = hasConfidentStage1 ? gateThreshold * 0.72 : gateThreshold;
+    if (nfMax > bestRawFood + 0.008 || bestRawFood < 0.135 || gp < effectiveGate) {
       return null;
     }
 
@@ -259,13 +269,18 @@ class ClipFoodIndex {
     );
   }
 
-  /// Classifies 1..N multi-scale + foreground-saliency + detector-box MobileCLIP2 embeddings.
+  /// Classifies 1..N multi-scale + foreground-saliency + detector-box MobileCLIP2 embeddings,
+  /// fused with Stage-1 FoodSeg103 103-class priors and Google ML Kit 400-class scene labels.
   FoodScanEstimate classifyMultiCropEmbeddings({
     required LocalFoodAiEngine engine,
     required List<List<double>> cropEmbeddings,
     required ImageQualityReport qualityReport,
     List<DetectedPlateItem> detectedPlateItems = const [],
-    String activeEngineLabel = 'MobileCLIP2-S0',
+    List<FoodOverlayItem> overlayBoxes = const [],
+    FoodEnsembleSignals ensembleSignals = FoodEnsembleSignals.empty,
+    double imageAspectRatio = 4.0 / 3.0,
+    int inferenceMs = 0,
+    String activeEngineLabel = 'MobileCLIP2-S2',
   }) {
     final validCrops = cropEmbeddings
         .where((e) => e.length == dim)
@@ -299,6 +314,15 @@ class ClipFoodIndex {
       }
     }
 
+    // 1b. Fuse bounded FoodSeg103 103-class + Google ML Kit 400-class semantic priors.
+    final ensemblePriors = FoodEnsembleFusion.computeClassPriors(
+      foodIds: foodIds,
+      signals: ensembleSignals,
+    );
+    for (final entry in ensemblePriors.entries) {
+      fusedMax[entry.key] += entry.value;
+    }
+
     // Focus crop = best among zoomed/saliency/detector crops (indices 1..N-1) if present.
     var focusIdx = 0;
     var maxFocusGateProb = foodGateProbability(validCrops[0]);
@@ -314,7 +338,10 @@ class ClipFoodIndex {
     final focusEmb = validCrops[focusIdx];
     final rawFocusFood = cropRawMax[focusIdx];
 
-    // 2. Hybrid Non-Food Gate: 7 text non-food anchors + trained 512-D real-photo background gate.
+    // 2. 3-Engine Hybrid Non-Food Gate:
+    //    - 7 CLIP text non-food anchors + 512-D trained real-photo background gate
+    //    - ML Kit strong household/device non-food veto when zero food is confirmed
+    //    - External FoodSeg103 / ML Kit positive food rescue on busy tablecloths
     var notFoodFocusMax = -10.0;
     for (var n = 0; n < notFoodCount; n++) {
       final offset = n * dim;
@@ -325,9 +352,20 @@ class ClipFoodIndex {
       if (dot > notFoodFocusMax) notFoodFocusMax = dot;
     }
 
-    final isLikelyNotFood = (notFoodFocusMax > rawFocusFood + 0.008) ||
+    final externalConfirmsFood =
+        FoodEnsembleFusion.hasStrongExternalFoodConfirmation(ensembleSignals);
+    final effectiveGateThreshold =
+        externalConfirmsFood ? gateThreshold * 0.65 : gateThreshold;
+    final mlKitVeto = FoodEnsembleFusion.shouldVetoAsNonFood(
+      signals: ensembleSignals,
+      clipGateProb: maxFocusGateProb,
+      clipRawFoodMax: globalRawFoodMax,
+    );
+
+    final isLikelyNotFood = mlKitVeto ||
+        (notFoodFocusMax > rawFocusFood + 0.008) ||
         (globalRawFoodMax < 0.135) ||
-        (maxFocusGateProb < gateThreshold);
+        (maxFocusGateProb < effectiveGateThreshold);
 
     // 3. Rank all 128 foods + calibrated softmax.
     final rankedIndices = List<int>.generate(foodCount, (i) => i)
@@ -453,6 +491,9 @@ class ClipFoodIndex {
       usedNeuralTflite: true,
       isLikelyNotFood: isLikelyNotFood,
       detectedPlateItems: dedupPlate.length >= 2 ? dedupPlate : const [],
+      overlayBoxes: isLikelyNotFood ? const [] : overlayBoxes,
+      imageAspectRatio: imageAspectRatio,
+      inferenceMs: inferenceMs,
       activeEngineLabel: activeEngineLabel,
     );
   }
