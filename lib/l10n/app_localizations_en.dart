@@ -588,11 +588,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAiEngineFast =>
-      '3-Engine Ensemble (FoodSeg103 + ML Kit + MobileCLIP2-S2)';
+      '3-Engine + OCR (FoodSeg103 + ML Kit + MobileCLIP2-S2)';
 
   @override
   String get settingsAiEngineFastNote =>
-      '100% offline in app (0 extra downloads) · 103-class food detector + Google ML Kit 400-class + 35M MobileCLIP2-S2 + 1,381 DTU Frida foods.';
+      '100% offline in app (0 extra downloads) · 178 visual dishes + 103-class detector + packaging OCR + 1,381 DTU Frida foods.';
 
   @override
   String get settingsAiEngineVlm => 'Bundled on-device AI only';

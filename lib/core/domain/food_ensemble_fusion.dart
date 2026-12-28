@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
 import 'local_food_library.dart';
+import 'nutrition_models.dart';
+
+export 'food_context_and_ocr.dart';
 
 /// Normalized bounding box `[0.0 .. 1.0]` detected by Stage-1 [FoodSegFoodDetector]
 /// or Google ML Kit Object Detection.
@@ -59,13 +62,15 @@ class MlKitSceneLabel {
   final double confidence;
 }
 
-/// Aggregated Stage-1 (`FoodSeg103`) + Google ML Kit (`400-class`) signals fused
-/// with Stage-2 (`MobileCLIP2-S2` KKCL v4) during local on-device recognition.
+/// Aggregated Stage-1 (`FoodSeg103`) + Google ML Kit (`400-class` + `OCR`) +
+/// active meal-slot context fused with Stage-2 (`MobileCLIP2-S2` KKCL v4).
 class FoodEnsembleSignals {
   const FoodEnsembleSignals({
     this.foodSegBoxes = const [],
     this.mlKitLabels = const [],
     this.mlKitBoxes = const [],
+    this.recognizedText = '',
+    this.mealSlot,
   });
 
   static const empty = FoodEnsembleSignals();
@@ -73,9 +78,14 @@ class FoodEnsembleSignals {
   final List<DetectedFoodBox> foodSegBoxes;
   final List<MlKitSceneLabel> mlKitLabels;
   final List<DetectedFoodBox> mlKitBoxes;
+  final String recognizedText;
+  final MealSlot? mealSlot;
 
   bool get hasFoodSeg => foodSegBoxes.isNotEmpty;
-  bool get hasMlKit => mlKitLabels.isNotEmpty || mlKitBoxes.isNotEmpty;
+  bool get hasMlKit =>
+      mlKitLabels.isNotEmpty ||
+      mlKitBoxes.isNotEmpty ||
+      recognizedText.trim().isNotEmpty;
 }
 
 /// Pure-Dart 3-Engine Semantic Fusion for KaloriKompas:

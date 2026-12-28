@@ -50,7 +50,10 @@ class LocalFoodAiService {
   /// Analyzes a captured photo with all 3 bundled on-device engines in parallel/fused mode,
   /// returning top food candidates, multi-item plate breakdown, interactive overlay boxes,
   /// exact natural aspect ratio, and measured on-device inference latency (`inferenceMs`).
-  Future<FoodScanEstimate> analyzeImageBytes(Uint8List rawBytes) async {
+  Future<FoodScanEstimate> analyzeImageBytes(
+    Uint8List rawBytes, {
+    MealSlot? mealSlot,
+  }) async {
     final stopwatch = Stopwatch()..start();
     final oriented = await _decodeOrientedFast(rawBytes);
     if (oriented == null) {
@@ -71,7 +74,7 @@ class LocalFoodAiService {
         : 4.0 / 3.0;
     final visual = _extractQualityAndLegacyGrid(oriented);
 
-    // Stage 1A (FoodSeg103) + Stage 1B (Google ML Kit 400-class) run IN PARALLEL!
+    // Stage 1A (FoodSeg103) + Stage 1B (Google ML Kit 400-class + Object + OCR) run IN PARALLEL!
     final stage1Future = detector.detectFoodBoxes(oriented);
     final mlKitFuture = mlKitService.canRun
         ? mlKitService.analyze(
@@ -79,15 +82,63 @@ class LocalFoodAiService {
             imageWidth: oriented.width,
             imageHeight: oriented.height,
           )
-        : Future.value(
+        : Future<MlKitFoodResult>.value(
             (
               labels: const <MlKitSceneLabel>[],
               boxes: const <DetectedFoodBox>[],
+              recognizedText: '',
             ),
           );
 
     final boxes = await stage1Future;
     final mlKit = await mlKitFuture;
+
+    // Auto-shortcut: if the photo is a back-of-pack nutrition table, read exact kcal/macros directly!
+    final parsedLabel =
+        FoodContextAndOcr.detectNutritionTableFromText(mlKit.recognizedText);
+    if (parsedLabel != null) {
+      stopwatch.stop();
+      final ocrItem = FoodItem(
+        id: 'ocr_photo_label',
+        nameDa: 'Vare fra næringstabel',
+        nameEn: 'Item from nutrition label',
+        category: FoodCategory.compositeMeal,
+        per100g: parsedLabel.per100g,
+        defaultPortionG: parsedLabel.servingGrams,
+        portionLabelDa: '${parsedLabel.servingGrams.round()} g (fra emballage)',
+        portionLabelEn: '${parsedLabel.servingGrams.round()} g (from package)',
+        questionProfile: QuestionProfile.fruitOrSimple,
+        visualPrototype: List<double>.filled(16, 0.0),
+      );
+      return FoodScanEstimate(
+        selectedFood: ocrItem,
+        candidates: [
+          FoodRecognitionCandidate(
+            food: ocrItem,
+            similarity: 0.96,
+            fromPersonalMemory: false,
+          ),
+        ],
+        confidenceTier: ConfidenceTier.high,
+        topSimilarity: 0.96,
+        marginOverSecond: 0.96,
+        qualityReport: visual.quality,
+        questions: const [],
+        answers: const {},
+        estimatedGrams: parsedLabel.servingGrams,
+        estimatedMacros: parsedLabel.per100g.scaled(parsedLabel.servingGrams / 100.0),
+        uncertaintyPercent: 5,
+        queryEmbedding: const [],
+        matchedFromPersonalMemory: false,
+        rawNeuralSummary:
+            'Næringstabel læst (${parsedLabel.per100g.kcal.round()} kcal/100g)',
+        usedNeuralTflite: true,
+        isLikelyNotFood: false,
+        imageAspectRatio: aspectRatio,
+        inferenceMs: stopwatch.elapsedMilliseconds,
+        activeEngineLabel: 'Næringstabel OCR (100% lokal)',
+      );
+    }
 
     // Fallback to up to 2 ML Kit object boxes if FoodSeg103 returned 0 boxes.
     final candidateBoxes = boxes.isNotEmpty
@@ -98,6 +149,8 @@ class LocalFoodAiService {
       foodSegBoxes: boxes,
       mlKitLabels: mlKit.labels,
       mlKitBoxes: mlKit.boxes,
+      recognizedText: mlKit.recognizedText,
+      mealSlot: mealSlot,
     );
 
     // Stage 2: MobileCLIP2-S2 4-crop saliency batch + Stage-1 region boxes.
@@ -115,9 +168,6 @@ class LocalFoodAiService {
           for (var i = 0; i < count; i++) {
             final emb = regionClip.embeddings[i];
             final box = candidateBoxes[i];
-            // Only merge a single clear Stage-1 food box into the primary crop pool;
-            // when 2+ items are detected, keep boxes dedicated to multi-item plate
-            // breakdown so a small side item never hijacks the main dish!
             if (boxes.length == 1 && i == 0) {
               combinedEmbeddings.add(emb);
             }
@@ -139,12 +189,18 @@ class LocalFoodAiService {
       }
 
       stopwatch.stop();
-      final engineLabel = switch ((boxes.isNotEmpty, signals.hasMlKit)) {
-        (true, true) => 'FoodSeg103 + ML Kit + MobileCLIP2-S2',
-        (true, false) => 'FoodSeg103 + MobileCLIP2-S2',
-        (false, true) => 'ML Kit + MobileCLIP2-S2',
-        (false, false) => 'MobileCLIP2-S2 (4-crop)',
-      };
+      final hasOcrHint = FoodContextAndOcr.hasPackagingFoodConfirmation(
+        foodIds: clip.index.foodIds,
+        recognizedText: mlKit.recognizedText,
+      );
+      final engineLabel = hasOcrHint
+          ? 'Emballage-OCR + MobileCLIP2-S2'
+          : switch ((boxes.isNotEmpty, signals.hasMlKit)) {
+              (true, true) => 'FoodSeg103 + ML Kit + MobileCLIP2-S2',
+              (true, false) => 'FoodSeg103 + MobileCLIP2-S2',
+              (false, true) => 'ML Kit + MobileCLIP2-S2',
+              (false, false) => 'MobileCLIP2-S2 (4-crop)',
+            };
 
       return clip.index.classifyMultiCropEmbeddings(
         engine: engine,

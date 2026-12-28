@@ -1199,13 +1199,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAiEngineFast.
   ///
   /// In da, this message translates to:
-  /// **'3-Engine Ensemble (FoodSeg103 + ML Kit + MobileCLIP2-S2)'**
+  /// **'3-Engine + OCR (FoodSeg103 + ML Kit + MobileCLIP2-S2)'**
   String get settingsAiEngineFast;
 
   /// No description provided for @settingsAiEngineFastNote.
   ///
   /// In da, this message translates to:
-  /// **'100% offline i appen (0 ekstra downloads) · 103-kl. mad-detektor + Google ML Kit 400-kl. + 35M MobileCLIP2-S2 + 1.381 DTU Frida-fødevarer.'**
+  /// **'100% offline i appen (0 ekstra downloads) · 178 visuelle retter + 103-kl. detektor + emballage-OCR + 1.381 DTU Frida-fødevarer.'**
   String get settingsAiEngineFastNote;
 
   /// No description provided for @settingsAiEngineVlm.

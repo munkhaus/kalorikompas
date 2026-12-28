@@ -107,8 +107,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         return;
       }
       final bytes = await picked.readAsBytes();
-      final estimate =
-          await ref.read(localFoodAiServiceProvider).analyzeImageBytes(bytes);
+      final estimate = await ref
+          .read(localFoodAiServiceProvider)
+          .analyzeImageBytes(bytes, mealSlot: _selectedSlot);
       if (mounted) {
         setState(() {
           _capturedPhotoBytes = bytes;

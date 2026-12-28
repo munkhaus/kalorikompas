@@ -354,8 +354,11 @@ class MobileClipFoodClassifier {
     return out;
   }
 
-  /// Crops a Stage-1 normalized [DetectedFoodBox] with +12% context margin,
-  /// bilinearly resizes to `256x256`, and writes NCHW Float32 `[0.0 .. 1.0]`.
+  /// Crops a Stage-1 normalized [DetectedFoodBox] with +10% context margin.
+  ///
+  /// For elongated items (`aspect > 1.55`, e.g. banana, carrot, baguette, sausage),
+  /// pads the tight crop onto a square mean-RGB canvas before resizing to `256x256`
+  /// so aspect ratio is preserved WITHOUT pulling neighboring plate foods into the crop.
   static Float32List preprocessBoxToNchw(
     img.Image oriented,
     DetectedFoodBox box,
@@ -367,8 +370,8 @@ class MobileClipFoodClassifier {
     }
     final bw = (box.x2 - box.x1).clamp(0.05, 1.0);
     final bh = (box.y2 - box.y1).clamp(0.05, 1.0);
-    final padX = bw * 0.12;
-    final padY = bh * 0.12;
+    final padX = bw * 0.10;
+    final padY = bh * 0.10;
     final x1 = ((box.x1 - padX).clamp(0.0, 0.95) * w).round();
     final y1 = ((box.y1 - padY).clamp(0.0, 0.95) * h).round();
     final x2 = ((box.x2 + padX).clamp(0.05, 1.0) * w).round();
@@ -376,12 +379,56 @@ class MobileClipFoodClassifier {
     final cw = math.max(16, x2 - x1).clamp(1, w - x1).toInt();
     final ch = math.max(16, y2 - y1).clamp(1, h - y1).toInt();
     final cropped = img.copyCrop(oriented, x: x1, y: y1, width: cw, height: ch);
-    final prepared = img.copyResize(
-      cropped,
-      width: inputSize,
-      height: inputSize,
-      interpolation: img.Interpolation.linear,
-    );
+
+    final aspect = math.max(cw / math.max(1, ch), ch / math.max(1, cw));
+    final img.Image prepared;
+    if (aspect <= 1.55) {
+      prepared = img.copyResize(
+        cropped,
+        width: inputSize,
+        height: inputSize,
+        interpolation: img.Interpolation.linear,
+      );
+    } else {
+      // Compute fast subsampled mean RGB so letterbox borders blend naturally.
+      var sumR = 0;
+      var sumG = 0;
+      var sumB = 0;
+      var cnt = 0;
+      final stepX = math.max(1, cw ~/ 12);
+      final stepY = math.max(1, ch ~/ 12);
+      for (var y = 0; y < ch; y += stepY) {
+        for (var x = 0; x < cw; x += stepX) {
+          final p = cropped.getPixel(x, y);
+          sumR += p.r.toInt();
+          sumG += p.g.toInt();
+          sumB += p.b.toInt();
+          cnt++;
+        }
+      }
+      final mr = cnt > 0 ? (sumR ~/ cnt).clamp(0, 255) : 124;
+      final mg = cnt > 0 ? (sumG ~/ cnt).clamp(0, 255) : 116;
+      final mb = cnt > 0 ? (sumB ~/ cnt).clamp(0, 255) : 104;
+
+      final scale = inputSize / math.max(cw, ch);
+      final rw = math.max(1, (cw * scale).round()).clamp(1, inputSize);
+      final rh = math.max(1, (ch * scale).round()).clamp(1, inputSize);
+      final resized = img.copyResize(
+        cropped,
+        width: rw,
+        height: rh,
+        interpolation: img.Interpolation.linear,
+      );
+      final canvas = img.Image(width: inputSize, height: inputSize);
+      img.fill(canvas, color: img.ColorRgb8(mr, mg, mb));
+      img.compositeImage(
+        canvas,
+        resized,
+        dstX: (inputSize - rw) ~/ 2,
+        dstY: (inputSize - rh) ~/ 2,
+      );
+      prepared = canvas;
+    }
 
     const planeSize = inputSize * inputSize;
     final out = Float32List(3 * planeSize);

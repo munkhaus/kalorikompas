@@ -190,8 +190,8 @@
   "libraryCatalogCount": "fødevarer (inkl. DTU Frida 5.5)",
   "photoTapToFocusHint": "Tryk på en madvare på billedet for at fokusere",
   "settingsAiEngineTitle": "Lokal AI-motor (100% offline · 0 downloads)",
-  "settingsAiEngineFast": "3-Engine Ensemble (FoodSeg103 + ML Kit + MobileCLIP2-S2)",
-  "settingsAiEngineFastNote": "100% offline i appen (0 ekstra downloads) · 103-kl. mad-detektor + Google ML Kit 400-kl. + 35M MobileCLIP2-S2 + 1.381 DTU Frida-fødevarer.",
+  "settingsAiEngineFast": "3-Engine + OCR (FoodSeg103 + ML Kit + MobileCLIP2-S2)",
+  "settingsAiEngineFastNote": "100% offline i appen (0 ekstra downloads) · 178 visuelle retter + 103-kl. detektor + emballage-OCR + 1.381 DTU Frida-fødevarer.",
   "settingsAiEngineVlm": "Kun bundlet lokal AI aktiv",
   "settingsAiEngineVlmNote": "Ingen store downloads påkrævet — al madgenkendelse kører direkte på telefonen.",
   "settingsDataAttribution": "Ernæringsdata: DTU Fødevareinstituttet Frida 5.5 (CC BY 4.0) og Open Food Facts (ODbL)."

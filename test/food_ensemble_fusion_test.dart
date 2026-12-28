@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:kalorikompas/core/domain/clip_food_index.dart';
 import 'package:kalorikompas/core/domain/food_ensemble_fusion.dart';
 import 'package:kalorikompas/core/domain/local_food_library.dart';
+import 'package:kalorikompas/core/domain/nutrition_models.dart';
 import 'package:kalorikompas/core/services/foodseg_food_detector.dart';
 import 'package:test/test.dart';
 
@@ -156,6 +157,92 @@ void main() {
         FoodEnsembleFusion.hasStrongExternalFoodConfirmation(grapesOnWoodSignals),
         isTrue,
       );
+    });
+  });
+
+  group('FoodContextAndOcr (area grams, packaging OCR, meal-slot prior)', () {
+    test('estimateGramsFromBox scales down small sides and scales up full plates in 5g steps', () {
+      final pasta = LocalFoodLibrary.findById('pasta_bolognese')!;
+      const smallBox = DetectedFoodBox(
+        x1: 0.1,
+        y1: 0.1,
+        x2: 0.3,
+        y2: 0.35,
+        score: 0.85,
+        label: 'pasta',
+        classId: 64,
+      ); // area = 0.05 -> ratio ~0.55
+      const largeBox = DetectedFoodBox(
+        x1: 0.1,
+        y1: 0.1,
+        x2: 0.85,
+        y2: 0.85,
+        score: 0.90,
+        label: 'pasta',
+        classId: 64,
+      ); // area = 0.5625 -> ratio ~1.55
+
+      final smallG = FoodContextAndOcr.estimateGramsFromBox(pasta, smallBox);
+      final largeG = FoodContextAndOcr.estimateGramsFromBox(pasta, largeBox);
+      expect(smallG, lessThan(pasta.defaultPortionG));
+      expect(largeG, greaterThan(pasta.defaultPortionG));
+      expect(smallG % 5.0, equals(0.0));
+      expect(largeG % 5.0, equals(0.0));
+    });
+
+    test('detectNutritionTableFromText parses real tables and ignores front-of-pack badges', () {
+      expect(
+        FoodContextAndOcr.detectNutritionTableFromText('Kun 90 kcal!'),
+        isNull,
+      );
+      final parsed = FoodContextAndOcr.detectNutritionTableFromText(
+        'Næringsindhold pr. 100 g\nEnergi 1420 kJ / 340 kcal\nFedt 12 g\nKulhydrat 44 g\nProtein 14 g',
+      );
+      expect(parsed, isNotNull);
+      expect(parsed!.per100g.kcal, closeTo(340, 1));
+      expect(parsed.per100g.proteinG, closeTo(14, 0.5));
+    });
+
+    test('computePackagingOcrPriors distinguishes Cola Zero from regular Cola and matches Danish tubs', () {
+      final index = ClipFoodIndex.parse(
+        File('assets/models/food_clip_index.bin').readAsBytesSync(),
+      );
+      final zeroPriors = FoodContextAndOcr.computePackagingOcrPriors(
+        foodIds: index.foodIds,
+        recognizedText: 'COCA-COLA ZERO SUGAR 330 ml',
+      );
+      expect(zeroPriors[index.foodIds.indexOf('cola_zero')], greaterThan(0.08));
+      expect(zeroPriors[index.foodIds.indexOf('sodavand_cola')], isNull);
+
+      final regPriors = FoodContextAndOcr.computePackagingOcrPriors(
+        foodIds: index.foodIds,
+        recognizedText: 'Coca-Cola Original Taste 330 ml',
+      );
+      expect(regPriors[index.foodIds.indexOf('sodavand_cola')], greaterThan(0.06));
+      expect(regPriors[index.foodIds.indexOf('cola_zero')], isNull);
+
+      final skyrPriors = FoodContextAndOcr.computePackagingOcrPriors(
+        foodIds: index.foodIds,
+        recognizedText: 'Arla Cheasy Skyr 0,2% Vanilje',
+      );
+      expect(skyrPriors[index.foodIds.indexOf('skyr_baer')], greaterThan(0.07));
+    });
+
+    test('computeMealSlotPriors boosts breakfast vs dinner foods gently without overpowering visuals', () {
+      final index = ClipFoodIndex.parse(
+        File('assets/models/food_clip_index.bin').readAsBytesSync(),
+      );
+      final breakfast = FoodContextAndOcr.computeMealSlotPriors(
+        foodIds: index.foodIds,
+        mealSlot: MealSlot.breakfast,
+      );
+      final dinner = FoodContextAndOcr.computeMealSlotPriors(
+        foodIds: index.foodIds,
+        mealSlot: MealSlot.dinner,
+      );
+      expect(breakfast[index.foodIds.indexOf('havregryn_groed')], equals(0.014));
+      expect(breakfast[index.foodIds.indexOf('boller_i_karry')], isNull);
+      expect(dinner[index.foodIds.indexOf('boller_i_karry')], equals(0.014));
     });
   });
 }

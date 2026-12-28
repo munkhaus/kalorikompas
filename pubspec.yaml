@@ -1,7 +1,7 @@
 name: kalorikompas
 description: KaloriKompas — Privacy-first general-purpose Flutter calorie counter with 100% bundled Two-Stage AI (FoodSeg103 104-class detector + trained 35M MobileCLIP2-S2 KKCL v4), DTU Frida 5.5 Danish database, live EAN barcode scanner, calendar & statistics.
 publish_to: 'none'
-version: 3.1.0+9
+version: 3.2.0+10
 
 environment:
   sdk: '>=3.7.0 <4.0.0'
@@ -30,6 +30,7 @@ dependencies:
     path: packages/kit_vision_index
   kit_ai_proxy:
     path: packages/kit_ai_proxy
+  google_mlkit_text_recognition: ^1.0.3
 
 dev_dependencies:
   flutter_test:

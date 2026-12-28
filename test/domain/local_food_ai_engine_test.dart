@@ -118,21 +118,25 @@ void main() {
       clipIndex = ClipFoodIndex.parse(bytes);
     });
 
-    test('compiled KKCL v4 binary index has 128 visual foods x 3 sub-centers + gate + 1381 DTU Frida foods', () {
+    test('compiled KKCL v4 binary index has 178 visual foods x 3 sub-centers + gate + 1381 DTU Frida foods', () {
       expect(clipIndex.version, equals(4));
-      expect(clipIndex.foodCount, equals(128));
+      expect(clipIndex.foodCount, equals(178));
       expect(clipIndex.subCenters, equals(3));
       expect(clipIndex.notFoodCount, equals(7));
       expect(clipIndex.dim, equals(512));
       expect(clipIndex.foodGateWeights.length, equals(512));
       expect(LocalFoodLibrary.fridaCount, greaterThanOrEqualTo(1380));
-      expect(LocalFoodLibrary.totalCatalogCount, greaterThanOrEqualTo(1500));
+      expect(LocalFoodLibrary.totalCatalogCount, greaterThanOrEqualTo(1550));
 
       final indexFoodIds = clipIndex.foodIds.toSet();
       final libraryVisualIds = LocalFoodLibrary.allVisualItems.map((item) => item.id).toSet();
 
       expect(indexFoodIds, equals(libraryVisualIds));
-      expect(indexFoodIds, containsAll(['vindruer', 'mandarin', 'kiwi', 'paere', 'tomat', 'ost_skiver', 'rugbroed_leverpostej', 'club_sandwich']));
+      expect(indexFoodIds, containsAll([
+        'vindruer', 'mandarin', 'kiwi', 'paere', 'tomat', 'ost_skiver',
+        'rugbroed_leverpostej', 'club_sandwich', 'boller_i_karry',
+        'stegt_flaesk', 'tarteletter', 'cola_zero', 'graesk_yoghurt',
+      ]));
     });
 
     test('multi-crop fusion classifies grapes on cluttered tablecloth via zoomed focus crop', () {
